@@ -188,7 +188,7 @@ export default function TeacherDashboard({
                   <span className="hero-eyebrow">PANEL DOCENTE | {state.user.name.toUpperCase()}</span>
                   <h1 className="hero-display">Gestión de aula sin fricciones.</h1>
                   <p className="hero-lead">
-                    Supervisa el curso <b>{group}</b>, administra matrículas en Supabase y publica actividades interactivas de programación.
+                    Supervisa el curso <b>{group}</b>, administra matrículas y publica actividades interactivas de programación.
                   </p>
                   <div className="teacher-hero-actions">
                     <button
@@ -235,7 +235,7 @@ export default function TeacherDashboard({
                     icon={<UsersThree size={22} weight="regular" />}
                     label={`Inscritos en ${group}`}
                     value={enrolledDbStudents.length}
-                    note={`De ${allStudents.length} estudiantes en BD`}
+                    note={`De ${allStudents.length} estudiantes registrados`}
                     tone="blue"
                   />
                   <StatCard
@@ -260,7 +260,7 @@ export default function TeacherDashboard({
                     onClick={() => changeTab('analytics')}
                   >
                     <Sparkle size={15} weight="fill" />
-                    <span>Ver analítica SQL e IA</span>
+                    <span>Ver analítica e IA</span>
                   </button>
                 </div>
 
@@ -317,7 +317,7 @@ export default function TeacherDashboard({
             <div className="tile-container">
               <div className="subsection-header">
                 <span className="hero-eyebrow">🏫 ADMINISTRACIÓN DE CURSOS</span>
-                <h2 className="display-lg">Cursos y matrícula en BD ({group})</h2>
+                <h2 className="display-lg">Cursos y matrícula ({group})</h2>
                 <p className="body-copy">
                   Crea nuevos cursos escolares y vincula estudiantes registrados con actualización inmediata.
                 </p>
@@ -409,10 +409,10 @@ export default function TeacherDashboard({
             <div className="tile-container">
               <div className="roster-header-bar">
                 <div>
-                  <span className="hero-eyebrow">📊 ANALÍTICA PEDAGÓGICA Y SQL (3FN)</span>
+                  <span className="hero-eyebrow">📊 ANALÍTICA PEDAGÓGICA E IA</span>
                   <h2 className="display-lg">Diagnóstico del curso {group}</h2>
                   <p className="lead-subcopy">
-                    Diagnóstico especializado de PIPO junto a consultas analíticas complejas con JOIN, GROUP BY y HAVING.
+                    Radar grupal, alertas tempranas de bloqueo, diagnóstico especializado de PIPO y reportes clave del curso.
                   </p>
                 </div>
                 <button

@@ -85,7 +85,7 @@ export default function AssignmentResultsPanel({
       <div className="card-header-row">
         <div>
           <h3>Gestión de Retos ({assignments.length}) y Entregas ({submissions.length})</h3>
-          <p>CRUD completo: edita, elimina, crea variaciones equivalentes y califica entregas del grupo.</p>
+          <p>Edita o elimina retos publicados, crea variaciones equivalentes y califica entregas del grupo.</p>
         </div>
         <ClipboardText size={22} weight="regular" />
       </div>
@@ -130,7 +130,7 @@ export default function AssignmentResultsPanel({
                         onClick={() => handleSaveAssignment(item.id)}
                       >
                         <Check size={14} weight="bold" />
-                        <span>{isBusy ? 'Guardando...' : 'Guardar UPDATE'}</span>
+                        <span>{isBusy ? 'Guardando...' : 'Guardar cambios'}</span>
                       </button>
                       <button
                         type="button"
@@ -271,7 +271,7 @@ export default function AssignmentResultsPanel({
                         onClick={() => handleSaveGrade(submission)}
                       >
                         <Check size={14} weight="bold" />
-                        <span>{isBusy ? 'Guardando...' : 'Guardar Calificación (UPDATE)'}</span>
+                        <span>{isBusy ? 'Guardando...' : 'Guardar calificación'}</span>
                       </button>
                       <button
                         type="button"

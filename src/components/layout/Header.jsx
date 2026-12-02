@@ -96,7 +96,7 @@ export default function Header({
       icon: <NotePencil size={15} weight="duotone" />,
       badge: teacherAssignmentsCount,
     },
-    { id: 'analytics', label: 'Analítica SQL e IA', short: 'Analítica', icon: <ChartBar size={15} weight="duotone" /> },
+    { id: 'analytics', label: 'Analítica e IA', short: 'Analítica', icon: <ChartBar size={15} weight="duotone" /> },
   ];
 
   const roleClass = user ? `role-${user.role}` : 'role-public';

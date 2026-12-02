@@ -60,9 +60,9 @@ export default function StudentDirectoryCard({
     <section className="store-utility-card db-students-enrollment-card">
       <div className="card-header-row">
         <div>
-          <h3>Estudiantes en Base de Datos → Curso {group}</h3>
+          <h3>Directorio de estudiantes → Curso {group}</h3>
           <p>
-            Inscribe o retira estudiantes registrados en Supabase dentro del curso <b>{group}</b> y asígnales actividades.
+            Inscribe o retira estudiantes registrados dentro del curso <b>{group}</b> y asígnales actividades.
           </p>
         </div>
         <UsersThree size={24} weight="duotone" />

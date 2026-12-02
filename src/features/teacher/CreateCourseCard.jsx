@@ -3,7 +3,7 @@ import { CheckCircle, GraduationCap, Plus, WarningCircle } from '@phosphor-icons
 import { AvatarGlyph } from '../../components/layout/Glyphs.jsx';
 
 /**
- * Formulario docente para crear un curso en la base de datos e inscribir estudiantes iniciales.
+ * Formulario docente para crear un curso e inscribir estudiantes iniciales.
  */
 export default function CreateCourseCard({ allStudents, onCreateCourse, onCourseCreated }) {
   const [newCourseCode, setNewCourseCode] = useState('');
@@ -56,7 +56,7 @@ export default function CreateCourseCard({ allStudents, onCreateCourse, onCourse
         <div>
           <h3>Crear nuevo curso</h3>
           <p>
-            Crea un aula en la base de datos y selecciona qué estudiantes deseas inscribir de inmediato.
+            Crea un aula nueva y selecciona qué estudiantes deseas inscribir de inmediato.
           </p>
         </div>
         <GraduationCap size={24} weight="duotone" />
@@ -94,7 +94,7 @@ export default function CreateCourseCard({ allStudents, onCreateCourse, onCourse
       <div className="form-field-block">
         <div className="field-label-row">
           <label className="field-label">
-            Inscribir estudiantes de la base de datos ({selectedStudentIds.length} seleccionados)
+            Inscribir estudiantes ({selectedStudentIds.length} seleccionados)
           </label>
           <div className="inline-mini-actions">
             <button
@@ -116,7 +116,7 @@ export default function CreateCourseCard({ allStudents, onCreateCourse, onCourse
           </div>
         </div>
 
-        <div className="student-preselect-chips" role="group" aria-label="Estudiantes disponibles en base de datos">
+        <div className="student-preselect-chips" role="group" aria-label="Estudiantes disponibles">
           {allStudents.map((student) => {
             const isChecked = selectedStudentIds.includes(student.id);
             return (
@@ -139,7 +139,7 @@ export default function CreateCourseCard({ allStudents, onCreateCourse, onCourse
       <button type="submit" className="button-primary full-width-btn" disabled={creatingCourse}>
         <Plus size={16} weight="bold" />
         <span>
-          {creatingCourse ? 'Guardando curso en Supabase...' : 'Crear curso e inscribir seleccionados'}
+          {creatingCourse ? 'Guardando curso...' : 'Crear curso e inscribir seleccionados'}
         </span>
       </button>
 

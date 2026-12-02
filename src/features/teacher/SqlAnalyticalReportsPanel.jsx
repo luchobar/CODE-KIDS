@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Code, Coins, Lightning, Sparkle, Trophy, WarningCircle } from '@phosphor-icons/react';
+import { ChartBar, Coins, Lightning, Sparkle, Trophy, WarningCircle } from '@phosphor-icons/react';
 import StatCard from '../../components/layout/StatCard.jsx';
 import { getAllAnalyticalReports, getClassroomRanking } from '../../data/reportsRepository.js';
 
 /**
- * Visor docente de informes analíticos SQL (riesgo pedagógico, reintentos, economía y ranking).
+ * Panel docente de reportes de desempeño del curso (riesgo pedagógico, reintentos, economía y ranking).
  */
 export default function SqlAnalyticalReportsPanel({ group }) {
   const [activeTab, setActiveTab] = useState('risk');
-  const [showSql, setShowSql] = useState(false);
   const [reports, setReports] = useState(null);
   const [ranking, setRanking] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -25,7 +24,7 @@ export default function SqlAnalyticalReportsPanel({ group }) {
       setReports(repData);
       setRanking(rankData?.ranking || []);
     } catch (err) {
-      setError(err?.message || 'No fue posible cargar los informes analíticos.');
+      setError(err?.message || 'No fue posible cargar los reportes del curso.');
     } finally {
       setLoading(false);
     }
@@ -40,43 +39,27 @@ export default function SqlAnalyticalReportsPanel({ group }) {
   const econRows = reports?.gamifiedEconomy?.rows || [];
   const econSummary = reports?.gamifiedEconomy?.summary || {};
 
-  const activeSql =
-    activeTab === 'risk'
-      ? reports?.atRiskStudents?.sql
-      : activeTab === 'retry'
-        ? reports?.highRetryMissions?.sql
-        : reports?.gamifiedEconomy?.sql;
-
   const tabs = [
-    { id: 'risk', label: `1. Riesgo Pedagógico HAVING AVG < 3.0 (${riskRows.length})` },
-    { id: 'retry', label: `2. Mayor Tasa de Reintentos (${retryRows.length})` },
-    { id: 'economy', label: `3. Economía Gamificada y Tienda (${econRows.length})` },
-    { id: 'ranking', label: `4. Ranking del Curso ${group} (${ranking.length})` },
+    { id: 'risk', label: `Riesgo pedagógico (< 3.0) (${riskRows.length})` },
+    { id: 'retry', label: `Retos con más reintentos (${retryRows.length})` },
+    { id: 'economy', label: `Economía y tienda (${econRows.length})` },
+    { id: 'ranking', label: `Ranking de ${group} (${ranking.length})` },
   ];
 
   return (
     <section className="store-utility-card mt-lg">
       <div className="card-header-row card-header-wrap">
         <div>
-          <span className="hero-eyebrow">MÓDULO DE INFORMES ANALÍTICOS SQL (TAREA 4 · 3FN)</span>
-          <h3>Consultas Complejas con JOIN, GROUP BY, HAVING y Agregación</h3>
+          <span className="hero-eyebrow">REPORTES DE DESEMPEÑO DEL CURSO</span>
+          <h3>Seguimiento de riesgo, reintentos, progreso y ranking</h3>
           <p>
-            Informes consumidos vía API REST (<code>/api/v1/reports</code>) y ejecutados por{' '}
-            <code>reports.service.js</code> sobre el modelo relacional de 14 tablas.
+            Identifica qué estudiantes necesitan apoyo prioritario, qué retos generan mayor dificultad y cómo avanza el grupo {group}.
           </p>
         </div>
         <div className="inline-actions-row">
-          <button
-            type="button"
-            className="button-secondary-pill"
-            onClick={() => setShowSql((v) => !v)}
-          >
-            <Code size={15} weight="bold" />
-            <span>{showSql ? 'Ocultar sentencia SQL' : 'Ver sentencia SQL'}</span>
-          </button>
           <button type="button" className="button-primary" onClick={refreshReports} disabled={loading}>
             <Sparkle size={15} weight="fill" />
-            <span>{loading ? 'Consultando SQL...' : 'Actualizar consultas SQL'}</span>
+            <span>{loading ? 'Actualizando reportes...' : 'Actualizar reportes'}</span>
           </button>
         </div>
       </div>
@@ -98,12 +81,6 @@ export default function SqlAnalyticalReportsPanel({ group }) {
         ))}
       </div>
 
-      {showSql && activeSql && (
-        <pre className="sql-code-preview">
-          <code>{activeSql}</code>
-        </pre>
-      )}
-
       {error && (
         <div className="auth-alert-box error mb-md" role="alert">
           <WarningCircle size={16} weight="fill" />
@@ -117,8 +94,8 @@ export default function SqlAnalyticalReportsPanel({ group }) {
       {loading && !reports ? (
         <div className="empty-state-card" role="status">
           <Sparkle size={24} weight="duotone" />
-          <h3>Ejecutando consultas analíticas...</h3>
-          <p>Recopilando métricas del modelo relacional para el curso {group}.</p>
+          <h3>Cargando reportes del curso...</h3>
+          <p>Recopilando el desempeño más reciente de los estudiantes de {group}.</p>
         </div>
       ) : null}
 
@@ -166,7 +143,7 @@ export default function SqlAnalyticalReportsPanel({ group }) {
       {!loading && activeTab === 'retry' && (
         retryRows.length === 0 ? (
           <div className="empty-state-card" role="status">
-            <Code size={24} weight="duotone" />
+            <ChartBar size={24} weight="duotone" />
             <h3>Sin registros de reintentos todavía</h3>
             <p>Cuando los estudiantes resuelvan misiones, aparecerán aquí las tasas de reintento.</p>
           </div>
@@ -176,9 +153,7 @@ export default function SqlAnalyticalReportsPanel({ group }) {
               <article className="submission-item-card" key={row.mision_id}>
                 <div className="submission-item-top">
                   <div className="submission-item-meta">
-                    <strong>
-                      {row.titulo_ejercicio} ({row.mision_id})
-                    </strong>
+                    <strong>{row.titulo_ejercicio}</strong>
                     <small>
                       {row.mundo_titulo} · Habilidad: {row.habilidad} · Nivel: {row.nivel_dificultad}
                     </small>
@@ -189,7 +164,7 @@ export default function SqlAnalyticalReportsPanel({ group }) {
                 </div>
                 <p className="submission-evidence">
                   Estudiantes que intentaron: <b>{row.estudiantes_que_intentaron}</b> · Intentos acumulados:{' '}
-                  <b>{row.total_intentos_acumulados}</b> · Tasa de reintentos/alumno:{' '}
+                  <b>{row.total_intentos_acumulados}</b> · Promedio por alumno:{' '}
                   <b>{row.tasa_reintentos_por_estudiante}</b>
                 </p>
               </article>
@@ -203,23 +178,23 @@ export default function SqlAnalyticalReportsPanel({ group }) {
           <div className="metrics-bento-grid mb-md">
             <StatCard
               icon={<Coins size={20} weight="duotone" />}
-              label="Monedas en circulación (SUM)"
+              label="Monedas en circulación"
               value={econSummary.masa_monetaria_en_circulacion ?? 0}
               note={`Promedio: ${econSummary.promedio_monedas_por_estudiante ?? 0} monedas/alumno`}
               tone="yellow"
             />
             <StatCard
               icon={<Trophy size={20} weight="duotone" />}
-              label="Avatares desbloqueados (COUNT)"
+              label="Avatares desbloqueados"
               value={econSummary.total_desbloqueos_tienda ?? 0}
               note={`Inversión en tienda: ${econSummary.monedas_gastadas_en_tienda ?? 0} monedas`}
               tone="mint"
             />
             <StatCard
               icon={<Lightning size={20} weight="duotone" />}
-              label="XP Total del Ecosistema"
+              label="XP total acumulado"
               value={econSummary.xp_total_ecosistema ?? 0}
-              note={`${econSummary.total_estudiantes_activos ?? 0} estudiantes analizados`}
+              note={`${econSummary.total_estudiantes_activos ?? 0} estudiantes activos`}
               tone="blue"
             />
           </div>
