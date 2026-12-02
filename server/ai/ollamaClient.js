@@ -123,6 +123,9 @@ export async function ensureOllamaReady({ warmup = false, log = false } = {}) {
   if (isGeminiConfigured()) {
     return { ok: true, modelAvailable: true };
   }
+  if (process.env.PIPO_AI_DISABLE_SPAWN === '1') {
+    return { ok: false, modelAvailable: false };
+  }
   if (startupPromise) return startupPromise;
 
   const ollamaUrl = getOllamaUrl();
@@ -411,5 +414,51 @@ export async function askOllama(systemPrompt, input, formatSchema) {
     return structuredClone(data);
   } finally {
     inflightRequests.delete(cacheKey);
+  }
+}
+
+/**
+ * Ejecuta una llamada estructurada a Gemini/PIPO validando la respuesta con Zod.
+ * Si el proveedor falla o el esquema no valida, aplica el fallback determinista si se provee.
+ * @template T
+ * @param {{
+ *   systemPrompt: string,
+ *   input: unknown,
+ *   jsonSchema: Record<string, unknown>,
+ *   zodSchema: import('zod').ZodType<T>,
+ *   fallback?: () => T,
+ * }} options
+ * @returns {Promise<{ data: T, source: 'pipo' | 'fallback', warning?: string }>}
+ */
+export async function askStructuredAi({
+  systemPrompt,
+  input,
+  jsonSchema,
+  zodSchema,
+  fallback,
+}) {
+  try {
+    const raw = await askOllama(systemPrompt, input, jsonSchema);
+    const parsed = zodSchema.safeParse(raw);
+    if (parsed.success) {
+      return { data: parsed.data, source: 'pipo' };
+    }
+    if (typeof fallback === 'function') {
+      return {
+        data: zodSchema.parse(fallback()),
+        source: 'fallback',
+        warning: 'Respuesta normalizada con respaldo pedagógico estructurado.',
+      };
+    }
+    throw new Error(`Esquema inválido de PIPO: ${parsed.error.issues[0]?.message || 'error de formato'}`);
+  } catch (error) {
+    if (typeof fallback === 'function') {
+      return {
+        data: zodSchema.parse(fallback()),
+        source: 'fallback',
+        warning: error?.message || 'PIPO operó en modo determinista de respaldo.',
+      };
+    }
+    throw error;
   }
 }

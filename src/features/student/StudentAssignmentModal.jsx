@@ -1,13 +1,17 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, CheckCircle, GitDiff, Target } from '@phosphor-icons/react';
 import BlocklyMission from '../../BlocklyMission.jsx';
 import CodeWorldLab from '../../CodeWorldLab.jsx';
+import CauseEffectComparator from '../../components/ui/CauseEffectComparator.jsx';
+import MicroChallengeCard from '../../components/ui/MicroChallengeCard.jsx';
 import PythonMission from '../../PythonMission.jsx';
 import { playSfx } from '../../hooks/useAudioEffects.js';
+import { useStudentAiTools } from '../../hooks/useStudentAiTools.js';
 import InteractiveExercise from './InteractiveExercise.jsx';
 
 /**
- * Espacio completo para resolver un reto escolar asignado (Blockly, Python, HTML5, JS o interactivo).
+ * Espacio completo para resolver un reto escolar asignado (Blockly, Python, HTML5, JS o interactivo),
+ * incluyendo refuerzo adaptativo («Practicar esta falencia») y comparador Causa/Efecto cuando hay errores o puntaje bajo.
  */
 export default function StudentAssignmentModal({
   assignment,
@@ -21,6 +25,7 @@ export default function StudentAssignmentModal({
   const [result, setResult] = useState(previousSubmission || null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const aiTools = useStudentAiTools(`assignment:${assignment.id}`);
 
   const missionIdStr = String(assignment.missionId || '');
   const isPythonAssignment =
@@ -37,6 +42,18 @@ export default function StudentAssignmentModal({
     assignment.skill === 'JavaScript' ||
     missionIdStr.startsWith('js-');
   const usesBlockly = ['sequence-order', 'loop-count', 'if-choice'].includes(assignment.templateId);
+
+  const buildResultAiContext = () => ({
+    missionId: assignment.missionId || assignment.id,
+    skill: assignment.skill,
+    language: assignment.skill,
+    challengeTitle: assignment.title,
+    instructions: assignment.instructions,
+    codeOrBlocks: result?.response || gameOutcome?.evidence || '',
+    errorHint: result?.feedback || gameOutcome?.feedbackMessage || 'Puntaje bajo o error en la entrega.',
+    score: result?.score,
+    attempts: result?.gameOutcome?.attempts || gameOutcome?.attempts || 1,
+  });
 
   const submit = async (overrideOutcome = null) => {
     const activeOutcome = overrideOutcome || gameOutcome;
@@ -135,6 +152,10 @@ export default function StudentAssignmentModal({
     );
   }
 
+  const needsRemediation = Boolean(
+    result && (Number(result.score) < 80 || result.gameOutcome?.success === false),
+  );
+
   return (
     <main id="top" className="apple-page fullscreen-exercise-page">
       <div className="fullscreen-exercise-container">
@@ -170,19 +191,70 @@ export default function StudentAssignmentModal({
         )}
 
         {result ? (
-          <div className="store-utility-card submission-result">
-            <strong>{result.score}%</strong>
-            <span>
-              Retroalimentación de PIPO
-            </span>
-            <p>{result.feedback}</p>
-            <small>Tu docente revisa el resultado y conserva el criterio pedagógico.</small>
-            <div className="assignment-submit-bar">
-              <button type="button" className="button-primary" onClick={onClose}>
-                <span>Volver a mi espacio</span>
-                <ArrowRight size={15} weight="regular" />
-              </button>
+          <div className="submission-result-stack">
+            <div className="store-utility-card submission-result">
+              <strong>{result.score}%</strong>
+              <span>Retroalimentación de PIPO</span>
+              <p>{result.feedback}</p>
+              <small>Tu docente revisa el resultado y conserva el criterio pedagógico.</small>
+
+              {needsRemediation && (
+                <div className="pipo-remediation-actions is-centered">
+                  <button
+                    type="button"
+                    className="ai-action-pill is-lime"
+                    disabled={aiTools.microChallengeLoading}
+                    onClick={() => aiTools.requestMicroChallenge(buildResultAiContext())}
+                  >
+                    <Target size={15} weight="fill" />
+                    <span>
+                      {aiTools.microChallengeLoading
+                        ? 'Preparando micro-reto...'
+                        : 'Practicar esta falencia'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`ai-action-pill is-amber${aiTools.causeEffectOpen ? ' is-active' : ''}`}
+                    disabled={aiTools.causeEffectLoading}
+                    onClick={() => aiTools.toggleCauseEffect(buildResultAiContext())}
+                  >
+                    <GitDiff size={15} weight="bold" />
+                    <span>
+                      {aiTools.causeEffectLoading
+                        ? 'Comparando pasos...'
+                        : aiTools.causeEffectOpen
+                          ? 'Ocultar comparador'
+                          : 'Lo que pasó vs. Lo que debía pasar'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              <div className="assignment-submit-bar">
+                <button type="button" className="button-primary" onClick={onClose}>
+                  <span>Volver a mi espacio</span>
+                  <ArrowRight size={15} weight="regular" />
+                </button>
+              </div>
             </div>
+
+            <CauseEffectComparator
+              comparison={aiTools.causeEffect}
+              loading={aiTools.causeEffectLoading}
+              open={aiTools.causeEffectOpen}
+              onClose={() => aiTools.toggleCauseEffect(buildResultAiContext())}
+            />
+
+            <MicroChallengeCard
+              challenge={aiTools.microChallenge}
+              loading={aiTools.microChallengeLoading}
+              open={aiTools.microChallengeOpen}
+              onClose={aiTools.closeMicroChallenge}
+              onRegenerate={() =>
+                aiTools.requestMicroChallenge(buildResultAiContext(), { forceRefresh: true })
+              }
+            />
           </div>
         ) : (
           <>

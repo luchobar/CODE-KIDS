@@ -1,8 +1,9 @@
 import { Compass, Cpu, Lightbulb, ListChecks, Sparkle } from '@phosphor-icons/react';
 import MicroLearningPanel from './MicroLearningPanel.jsx';
+import ProgressiveHintStepper from './ProgressiveHintStepper.jsx';
 
 /**
- * Panel lateral de guía con Pipo, objetivos de la misión y pistas progresivas para Blockly.
+ * Panel lateral de guía con Pipo, objetivos de la misión y pistas progresivas (3 niveles IA) para Blockly.
  */
 export default function BlocklyBriefingPanel({
   mood,
@@ -13,6 +14,7 @@ export default function BlocklyBriefingPanel({
   lesson,
   hintIndex,
   onToggleHint,
+  progressiveHints = null,
 }) {
   return (
     <aside className="mission-briefing-panel tab-panel-briefing" aria-label="Instrucciones de la misión">
@@ -56,29 +58,43 @@ export default function BlocklyBriefingPanel({
           <Compass size={14} weight="bold" /> Cápsula de poder: {category}
         </span>
         <p>{lesson.explanation}</p>
-        <button
-          type="button"
-          className="blockly-hint-button"
-          aria-expanded={hintIndex > 0}
-          onClick={onToggleHint}
-        >
-          <Lightbulb size={16} weight="duotone" />
-          <span>
-            {hintIndex === 0
-              ? 'Desbloquear pista'
-              : hintIndex < lesson.hints.length
-                ? `Siguiente pista (${hintIndex}/${lesson.hints.length})`
-                : 'Ocultar pistas'}
-          </span>
-        </button>
 
-        {hintIndex > 0 && (
-          <div className="blockly-hint-card" role="status">
-            <b>
-              <Sparkle size={14} weight="fill" /> Pista {hintIndex} de {lesson.hints.length}
-            </b>
-            <span>{lesson.hints[hintIndex - 1]}</span>
-          </div>
+        {progressiveHints ? (
+          <ProgressiveHintStepper
+            compact
+            activeLevel={progressiveHints.activeLevel}
+            loadingLevel={progressiveHints.loadingLevel}
+            hintsByLevel={progressiveHints.hintsByLevel}
+            onRequestLevel={progressiveHints.onRequestLevel}
+            onHide={progressiveHints.onHide}
+          />
+        ) : (
+          <>
+            <button
+              type="button"
+              className="blockly-hint-button"
+              aria-expanded={hintIndex > 0}
+              onClick={onToggleHint}
+            >
+              <Lightbulb size={16} weight="duotone" />
+              <span>
+                {hintIndex === 0
+                  ? 'Desbloquear pista'
+                  : hintIndex < lesson.hints.length
+                    ? `Siguiente pista (${hintIndex}/${lesson.hints.length})`
+                    : 'Ocultar pistas'}
+              </span>
+            </button>
+
+            {hintIndex > 0 && (
+              <div className="blockly-hint-card" role="status">
+                <b>
+                  <Sparkle size={14} weight="fill" /> Pista {hintIndex} de {lesson.hints.length}
+                </b>
+                <span>{lesson.hints[hintIndex - 1]}</span>
+              </div>
+            )}
+          </>
         )}
       </div>
 

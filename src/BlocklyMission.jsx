@@ -2,17 +2,22 @@ import {
   ArrowCounterClockwise,
   CheckCircle,
   FastForward,
+  GitDiff,
   Pause,
   Play,
+  Target,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { BLOCKLY_LESSONS, challengeCategory, getBlocklyChallenge } from './blocklyChallenges.js';
 import BlocklyBriefingPanel from './components/ui/BlocklyBriefingPanel.jsx';
+import CauseEffectComparator from './components/ui/CauseEffectComparator.jsx';
 import ContextualTooltip from './components/ui/ContextualTooltip.jsx';
+import MicroChallengeCard from './components/ui/MicroChallengeCard.jsx';
 import RobotGridStage from './components/ui/RobotGridStage.jsx';
 import { WORKSPACE_TOOLTIPS } from './data/pedagogicalGlossary.js';
 import { BLOCKLY_MAX_BLOCKS } from './engines/blocklyConfig.js';
 import { useBlocklyWorkspace } from './hooks/useBlocklyWorkspace.js';
+import { useStudentAiTools } from './hooks/useStudentAiTools.js';
 import './BlocklyMission.css';
 
 function buildMissionGoals(mission) {
@@ -33,7 +38,8 @@ function buildMissionGoals(mission) {
 }
 
 /**
- * Vista interactiva de programación por bloques con Blockly y simulación paso a paso.
+ * Vista interactiva de programación por bloques con Blockly, simulación paso a paso
+ * y utilidades nativas de IA (Pistas progresivas 3 niveles, Micro-Reto y Causa/Efecto).
  */
 export default function BlocklyMission({
   templateId = 'sequence-order',
@@ -42,6 +48,7 @@ export default function BlocklyMission({
   dialogue = '¡Hola, explorador! Conecta los bloques como piezas de energía para llevarme a la estrella.',
   mood = 'hello',
   soundEnabled = false,
+  showInlineRemediation = true,
 }) {
   const mission = getBlocklyChallenge(missionId, templateId);
   const category = mission ? challengeCategory(mission) : 'Secuencias';
@@ -69,12 +76,15 @@ export default function BlocklyMission({
     runSingleStep,
     resetRun,
     showNextHint,
+    getLiveBlockEvidence,
   } = useBlocklyWorkspace({
     mission,
     lessonHintsLength: lesson.hints.length,
     onComplete,
     soundEnabled,
   });
+
+  const aiTools = useStudentAiTools(mission?.id || templateId);
 
   if (!mission) {
     return (
@@ -86,6 +96,20 @@ export default function BlocklyMission({
 
   const missionGoals = buildMissionGoals(mission);
   const isWonMessage = message.startsWith('Objetivo completado');
+  const hasFailedAttempt = Boolean(message) && !isWonMessage;
+
+  const buildAiContext = () => ({
+    missionId: mission.id,
+    skill: mission.skill,
+    language: 'Bloques Blockly',
+    challengeTitle: mission.exerciseTitle || mission.name,
+    instructions: `${mission.instructions} Inicio: (${mission.start.x + 1},${mission.start.y + 1}), Meta: (${mission.goal.x + 1},${mission.goal.y + 1})${
+      mission.wall ? `, Muro: (${mission.wall.x + 1},${mission.wall.y + 1})` : ''
+    }`,
+    codeOrBlocks: getLiveBlockEvidence(),
+    errorHint: hasFailedAttempt ? message : '',
+    attempts,
+  });
 
   return (
     <div className="blockly-mission">
@@ -121,7 +145,9 @@ export default function BlocklyMission({
         >
           <span className="tab-icon">💡</span>
           <span>Pipo y Pistas</span>
-          {hintIndex > 0 && <span className="tab-hint-counter">{hintIndex}</span>}
+          {aiTools.activeHintLevel > 0 && (
+            <span className="tab-hint-counter">{aiTools.activeHintLevel}</span>
+          )}
         </button>
       </div>
 
@@ -135,6 +161,13 @@ export default function BlocklyMission({
           lesson={lesson}
           hintIndex={hintIndex}
           onToggleHint={showNextHint}
+          progressiveHints={{
+            activeLevel: aiTools.activeHintLevel,
+            loadingLevel: aiTools.hintLoadingLevel,
+            hintsByLevel: aiTools.hintsByLevel,
+            onRequestLevel: (level) => aiTools.requestHintLevel(level, buildAiContext()),
+            onHide: aiTools.hideHints,
+          }}
         />
 
         <section className="blockly-editor-panel tab-panel-editor" aria-label="Espacio de trabajo de bloques">
@@ -282,13 +315,68 @@ export default function BlocklyMission({
       </div>
 
       {message && (
-        <p
-          className={`blockly-feedback${isWonMessage ? ' won' : messageIsError ? ' error' : ''}`}
-          role="status"
-        >
-          {isWonMessage ? <CheckCircle size={20} weight="fill" /> : <WarningCircle size={20} weight="fill" />}
-          <span>{message}</span>
-        </p>
+        <div className="blockly-feedback-stack">
+          <p
+            className={`blockly-feedback${isWonMessage ? ' won' : messageIsError ? ' error' : ''}`}
+            role="status"
+          >
+            {isWonMessage ? <CheckCircle size={20} weight="fill" /> : <WarningCircle size={20} weight="fill" />}
+            <span>{message}</span>
+          </p>
+
+          {showInlineRemediation && hasFailedAttempt && (
+            <div className="pipo-remediation-actions">
+              <button
+                type="button"
+                className="ai-action-pill is-lime"
+                disabled={aiTools.microChallengeLoading}
+                onClick={() => aiTools.requestMicroChallenge(buildAiContext())}
+              >
+                <Target size={15} weight="fill" />
+                <span>
+                  {aiTools.microChallengeLoading
+                    ? 'Preparando micro-reto...'
+                    : 'Practicar esta falencia'}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`ai-action-pill is-amber${aiTools.causeEffectOpen ? ' is-active' : ''}`}
+                disabled={aiTools.causeEffectLoading}
+                onClick={() => aiTools.toggleCauseEffect(buildAiContext())}
+              >
+                <GitDiff size={15} weight="bold" />
+                <span>
+                  {aiTools.causeEffectLoading
+                    ? 'Comparando pasos...'
+                    : aiTools.causeEffectOpen
+                      ? 'Ocultar comparador'
+                      : 'Lo que pasó vs. Lo que debía pasar'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {showInlineRemediation && (
+            <>
+              <CauseEffectComparator
+                comparison={aiTools.causeEffect}
+                loading={aiTools.causeEffectLoading}
+                open={aiTools.causeEffectOpen}
+                onClose={() => aiTools.toggleCauseEffect(buildAiContext())}
+              />
+              <MicroChallengeCard
+                challenge={aiTools.microChallenge}
+                loading={aiTools.microChallengeLoading}
+                open={aiTools.microChallengeOpen}
+                onClose={aiTools.closeMicroChallenge}
+                onRegenerate={() =>
+                  aiTools.requestMicroChallenge(buildAiContext(), { forceRefresh: true })
+                }
+              />
+            </>
+          )}
+        </div>
       )}
     </div>
   );

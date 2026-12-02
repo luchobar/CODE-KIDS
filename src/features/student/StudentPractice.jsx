@@ -2,12 +2,16 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle, Coins, Lightning } from '@phosphor-icons/react';
 import BlocklyMission from '../../BlocklyMission.jsx';
 import { getBlocklyChallenge } from '../../blocklyChallenges.js';
+import CauseEffectComparator from '../../components/ui/CauseEffectComparator.jsx';
+import MicroChallengeCard from '../../components/ui/MicroChallengeCard.jsx';
 import PipoCoachCard from '../../components/ui/PipoCoachCard.jsx';
 import { playSfx } from '../../hooks/useAudioEffects.js';
 import { usePipoExerciseCoach } from '../../hooks/usePipoExerciseCoach.js';
+import { useStudentAiTools } from '../../hooks/useStudentAiTools.js';
 
 /**
- * Espacio de práctica guiada con Blockly y retroalimentación personalizada en vivo de PIPO.
+ * Espacio de práctica guiada con Blockly, retroalimentación de PIPO,
+ * Micro-Reto adaptativo y comparador visual de Causa y Efecto.
  */
 export default function StudentPractice({ skill, onClose, onComplete, soundEnabled }) {
   const challenge = getBlocklyChallenge(skill);
@@ -17,10 +21,25 @@ export default function StudentPractice({ skill, onClose, onComplete, soundEnabl
     '¡Hola, explorador! Soy PIPO: ensambla tus bloques y analizaré tu ruta al terminar.',
   );
   const { coachFeedback, coachLoading, requestCoachFeedback } = usePipoExerciseCoach();
+  const aiTools = useStudentAiTools(challenge.id);
   const mood = outcome?.success ? 'party' : outcome ? 'thinking' : 'hello';
+
+  const buildAiContext = (overrideResult = outcome) => ({
+    missionId: challenge.id,
+    skill: challenge.skill,
+    language: 'Bloques Blockly',
+    challengeTitle: challenge.exerciseTitle,
+    instructions: challenge.instructions,
+    codeOrBlocks: overrideResult?.evidence || '',
+    errorHint: !overrideResult?.success
+      ? overrideResult?.feedbackMessage || 'La ruta de bloques no alcanzó la estrella.'
+      : '',
+    attempts: overrideResult?.attempts || 1,
+  });
 
   const complete = async (result) => {
     setOutcome(result);
+    aiTools.resetAttemptArtifacts();
     if (!result.success && soundEnabled) playSfx('try');
     setDialogue(
       result.success
@@ -39,6 +58,7 @@ export default function StudentPractice({ skill, onClose, onComplete, soundEnabl
       success: result.success,
       attempts: result.attempts,
       codeOrBlocks: result.evidence || '',
+      errorHint: !result.success ? result.feedbackMessage || '' : '',
     });
 
     if (enriched?.message) {
@@ -82,12 +102,45 @@ export default function StudentPractice({ skill, onClose, onComplete, soundEnabl
           dialogue={dialogue}
           mood={mood}
           soundEnabled={soundEnabled}
+          showInlineRemediation={false}
         />
 
         <PipoCoachCard
           feedback={coachFeedback}
           loading={coachLoading}
           success={Boolean(outcome?.success)}
+          onPracticeWeakness={
+            outcome && !outcome.success
+              ? () => aiTools.requestMicroChallenge(buildAiContext())
+              : null
+          }
+          microChallengeLoading={aiTools.microChallengeLoading}
+          onToggleCauseEffect={
+            outcome && !outcome.success
+              ? () => aiTools.toggleCauseEffect(buildAiContext())
+              : null
+          }
+          causeEffectOpen={aiTools.causeEffectOpen}
+          causeEffectLoading={aiTools.causeEffectLoading}
+          extraSlot={
+            <>
+              <CauseEffectComparator
+                comparison={aiTools.causeEffect}
+                loading={aiTools.causeEffectLoading}
+                open={aiTools.causeEffectOpen}
+                onClose={() => aiTools.toggleCauseEffect(buildAiContext())}
+              />
+              <MicroChallengeCard
+                challenge={aiTools.microChallenge}
+                loading={aiTools.microChallengeLoading}
+                open={aiTools.microChallengeOpen}
+                onClose={aiTools.closeMicroChallenge}
+                onRegenerate={() =>
+                  aiTools.requestMicroChallenge(buildAiContext(), { forceRefresh: true })
+                }
+              />
+            </>
+          }
         />
 
         {outcome?.success && (

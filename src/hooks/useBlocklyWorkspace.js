@@ -8,6 +8,7 @@ import {
   buildActionQueue,
   ensureBlocklyRegistered,
   evaluateBlocklyOutcome,
+  extractBlocklyEvidence,
 } from '../engines/blocklyConfig.js';
 import { playSnapTone } from './useAudioEffects.js';
 import { isCompactViewport } from './useCodeSnippetEditor.js';
@@ -191,6 +192,14 @@ export function useBlocklyWorkspace({ mission, lessonHintsLength, onComplete, so
     }
   };
 
+  const getLiveBlockEvidence = () => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return '';
+    const startBlock = workspace.getBlocksByType('ck_start', false)?.[0] || null;
+    if (!startBlock) return '';
+    return extractBlocklyEvidence(startBlock.getNextBlock()) || 'Sin bloques conectados todavía';
+  };
+
   const finalizeOutcome = (plan) => {
     if (cancelledRef.current) return;
     const workspace = workspaceRef.current;
@@ -218,6 +227,7 @@ export function useBlocklyWorkspace({ mission, lessonHintsLength, onComplete, so
       success: outcome.success,
       attempts: nextAttempt,
       evidence: outcome.evidence,
+      feedbackMessage: outcome.feedbackMessage,
       workspace: outcome.workspaceSnapshot,
     });
   };
@@ -335,5 +345,6 @@ export function useBlocklyWorkspace({ mission, lessonHintsLength, onComplete, so
     runSingleStep,
     resetRun,
     showNextHint,
+    getLiveBlockEvidence,
   };
 }

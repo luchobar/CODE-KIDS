@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle, NotePencil, WarningCircle } from '@phosphor-icons/react';
+import {
+  ArrowRight,
+  CheckCircle,
+  MagicWand,
+  NotePencil,
+  WarningCircle,
+} from '@phosphor-icons/react';
 import { SkillGlyph } from '../../components/layout/Glyphs.jsx';
 import { TEACHER_ACTIVITY_SKILLS } from '../../domain/gamificationCatalog.js';
 import { buildTeacherActivitiesCatalog } from '../../domain/progressRules.js';
 
 /**
- * Constructor docente de retos escolares por habilidad/lenguaje para uno o todos los cursos.
+ * Constructor docente de retos escolares por habilidad/lenguaje para uno o todos los cursos,
+ * con generador de variaciones equivalentes impulsado por PIPO.
  */
 export default function CreateAssignmentPanel({
   group,
@@ -13,6 +20,8 @@ export default function CreateAssignmentPanel({
   onCreate,
   draftExercise,
   remoteExpansion = null,
+  onRequestVariation = null,
+  variationLoading = false,
 }) {
   const allActivities = useMemo(
     () => buildTeacherActivitiesCatalog(remoteExpansion),
@@ -155,6 +164,31 @@ export default function CreateAssignmentPanel({
             </button>
           ))}
       </div>
+
+      {onRequestVariation && (
+        <div className="ai-inline-variation-bar">
+          <small>¿Necesitas un enunciado equivalente con otro contexto para evitar copias?</small>
+          <button
+            type="button"
+            className="ai-action-pill is-violet"
+            disabled={variationLoading}
+            onClick={() =>
+              onRequestVariation({
+                id: challenge.id,
+                missionId: challenge.id,
+                templateId: challenge.templateId,
+                skill: challenge.skill,
+                level: challenge.level,
+                title: title.trim() || challenge.exerciseTitle,
+                instructions: instructions.trim() || challenge.instructions,
+              })
+            }
+          >
+            <MagicWand size={14} weight="fill" />
+            <span>{variationLoading ? 'Generando variación...' : 'Crear variación'}</span>
+          </button>
+        </div>
+      )}
 
       <div className="form-field-block">
         <label className="field-label" htmlFor="exercise-target-scope">

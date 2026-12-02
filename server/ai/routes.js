@@ -11,6 +11,16 @@ import {
   buildTeacherInsightsPrompt,
   normalizeProposedExercises,
 } from './prompts.js';
+import {
+  generateCauseEffectComparison,
+  generateMicroChallenge,
+  generateProgressiveHint,
+} from './services/aiStudentService.js';
+import {
+  detectStudentBlockageAlerts,
+  generateExerciseVariation,
+  generateGroupWeaknessRadar,
+} from './services/aiTeacherService.js';
 
 function applyBasicApiHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -106,6 +116,68 @@ export function createAiRouter() {
       result.tip = String(result.tip || '').slice(0, 240);
       result.strength = String(result.strength || '').slice(0, 60);
       return res.status(200).json({ ...result, assistant: 'PIPO', model: 'PIPO', source: 'pipo' });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // =========================================================================
+  // FASE 1: UTILIDADES DE APRENDIZAJE ACTIVO PARA EL ESTUDIANTE
+  // =========================================================================
+
+  router.post('/ai/student/micro-challenge', async (req, res, next) => {
+    try {
+      const result = await generateMicroChallenge(req.body || {});
+      return res.status(200).json({ ...result, model: 'PIPO' });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/ai/student/progressive-hint', async (req, res, next) => {
+    try {
+      const result = await generateProgressiveHint(req.body || {});
+      return res.status(200).json({ ...result, model: 'PIPO' });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/ai/student/cause-effect', async (req, res, next) => {
+    try {
+      const result = await generateCauseEffectComparison(req.body || {});
+      return res.status(200).json({ ...result, model: 'PIPO' });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  // =========================================================================
+  // FASE 2: UTILIDADES PROACTIVAS DE INTELIGENCIA DOCENTE
+  // =========================================================================
+
+  router.post('/ai/teacher/group-radar', async (req, res, next) => {
+    try {
+      const result = await generateGroupWeaknessRadar(req.body || {});
+      return res.status(200).json({ ...result, model: 'PIPO' });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/ai/teacher/blockage-alerts', async (req, res, next) => {
+    try {
+      const result = await detectStudentBlockageAlerts(req.body || {});
+      return res.status(200).json({ ...result, model: 'PIPO' });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/ai/teacher/exercise-variation', async (req, res, next) => {
+    try {
+      const result = await generateExerciseVariation(req.body || {});
+      return res.status(200).json({ ...result, model: 'PIPO' });
     } catch (error) {
       return next(error);
     }

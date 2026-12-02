@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import ContextualTooltip from './ContextualTooltip.jsx';
 import MicroLearningPanel from './MicroLearningPanel.jsx';
+import ProgressiveHintStepper from './ProgressiveHintStepper.jsx';
 
 /**
  * Cascarón visual compartido por los laboratorios de código (Python, HTML5 y JavaScript).
@@ -35,6 +36,7 @@ export default function MissionWorkspaceShell({
   hintIndex = 0,
   activeHint = '',
   onToggleHint,
+  progressiveHints = null,
   mobileTab,
   onChangeMobileTab,
   editorTabContent,
@@ -114,7 +116,7 @@ export default function MissionWorkspaceShell({
                 <span>{showPedagogy ? 'Ocultar guía teórica' : '📘 Guía teórica y ejemplos'}</span>
               </button>
             )}
-            {hintsCount > 0 && (
+            {!progressiveHints && hintsCount > 0 && (
               <button type="button" className="button-pearl-capsule" onClick={onToggleHint}>
                 <Lightbulb size={15} weight="regular" />
                 <span>
@@ -133,13 +135,24 @@ export default function MissionWorkspaceShell({
           <MicroLearningPanel skill={pedagogySkill} variant="compact" defaultOpen />
         )}
 
-        {hintIndex > 0 && activeHint && (
-          <p className="python-hint" role="status">
-            <b>
-              Pista {hintIndex} de {hintsCount}
-            </b>
-            <span>{activeHint}</span>
-          </p>
+        {progressiveHints ? (
+          <ProgressiveHintStepper
+            activeLevel={progressiveHints.activeLevel}
+            loadingLevel={progressiveHints.loadingLevel}
+            hintsByLevel={progressiveHints.hintsByLevel}
+            onRequestLevel={progressiveHints.onRequestLevel}
+            onHide={progressiveHints.onHide}
+          />
+        ) : (
+          hintIndex > 0 &&
+          activeHint && (
+            <p className="python-hint" role="status">
+              <b>
+                Pista {hintIndex} de {hintsCount}
+              </b>
+              <span>{activeHint}</span>
+            </p>
+          )
         )}
 
         <div className="python-mobile-tabs-bar" role="tablist" aria-label="Selector de vista móvil">

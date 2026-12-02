@@ -2,14 +2,6 @@
    Teacher Dashboard: Courses, DB Directory, Assignments, Roster & AI Insights
    ========================================================================== */
 
-.teacher-course-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  margin-top: var(--space-xs);
-}
-
 .teacher-hero-actions {
   display: flex;
   align-items: center;

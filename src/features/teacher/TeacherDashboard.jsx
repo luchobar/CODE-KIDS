@@ -10,10 +10,14 @@ import StatCard from '../../components/layout/StatCard.jsx';
 import { DEFAULT_COURSES } from '../../data/seedData.js';
 import { SAMPLE_STUDENTS } from '../../domain/gamificationCatalog.js';
 import { useTeacherInsights } from '../../hooks/useTeacherInsights.js';
+import { useTeacherAiUtilities } from '../../hooks/useTeacherAiUtilities.js';
 import AssignmentResultsPanel from './AssignmentResultsPanel.jsx';
 import CreateAssignmentPanel from './CreateAssignmentPanel.jsx';
 import CreateCourseCard from './CreateCourseCard.jsx';
+import ExerciseVariationPreview from './ExerciseVariationPreview.jsx';
+import GroupWeaknessRadarCard from './GroupWeaknessRadarCard.jsx';
 import SqlAnalyticalReportsPanel from './SqlAnalyticalReportsPanel.jsx';
+import StudentBlockageAlertsCard from './StudentBlockageAlertsCard.jsx';
 import StudentDirectoryCard from './StudentDirectoryCard.jsx';
 import TeacherAiInsightsPanel from './TeacherAiInsightsPanel.jsx';
 import TeacherPedagogyGuide from './TeacherPedagogyGuide.jsx';
@@ -123,6 +127,30 @@ export default function TeacherDashboard({
     groupAssignments,
     remoteExpansion,
   });
+
+  const teacherAi = useTeacherAiUtilities({
+    group,
+    visibleStudents,
+    groupSubmissions,
+    remoteExpansion,
+  });
+  const [variationTargetExercise, setVariationTargetExercise] = useState(null);
+
+  const handleRequestVariation = (exercise) => {
+    setVariationTargetExercise(exercise);
+    teacherAi.requestExerciseVariation(exercise, { nextSeed: false });
+  };
+
+  const handleAssignBlockageSupport = (alert) => {
+    setDraftExercise({
+      missionId: alert.suggestedMissionId || 'loop-bridge',
+      skill: alert.skill,
+      title: `Refuerzo focalizado en ${alert.skill} (${alert.studentName})`,
+      instructions: `Actividad guiada para destrabar: ${alert.blockageOneLiner} Recomendación: ${alert.quickIntervention}`,
+      updatedAt: Date.now(),
+    });
+    changeTab('assignments');
+  };
 
   const handleAssignProposal = async (proposal, proposalKey) => {
     await onCreate({
@@ -267,6 +295,17 @@ export default function TeacherDashboard({
                   </div>
                 )}
 
+                <StudentBlockageAlertsCard
+                  group={group}
+                  alerts={teacherAi.alerts}
+                  dismissedCount={teacherAi.dismissedCount}
+                  loading={teacherAi.alertsLoading}
+                  onRefresh={teacherAi.reloadAlerts}
+                  onDismiss={teacherAi.dismissAlert}
+                  onRestoreDismissed={teacherAi.restoreDismissedAlerts}
+                  onAssignSupport={handleAssignBlockageSupport}
+                />
+
                 <TeacherPedagogyGuide />
               </div>
             </section>
@@ -320,6 +359,8 @@ export default function TeacherDashboard({
                   onCreate={onCreate}
                   draftExercise={draftExercise}
                   remoteExpansion={remoteExpansion}
+                  onRequestVariation={handleRequestVariation}
+                  variationLoading={teacherAi.variationLoading}
                 />
                 <AssignmentResultsPanel
                   submissions={groupSubmissions}
@@ -327,8 +368,38 @@ export default function TeacherDashboard({
                   onUpdateAssignment={onUpdateAssignment}
                   onDeleteAssignment={onDeleteAssignment}
                   onGradeSubmission={onGradeSubmission}
+                  onRequestVariation={handleRequestVariation}
+                  variationLoadingId={
+                    teacherAi.variationLoading ? teacherAi.variationSourceId : ''
+                  }
                 />
               </div>
+
+              <ExerciseVariationPreview
+                group={group}
+                variation={teacherAi.variation}
+                loading={teacherAi.variationLoading}
+                onPublishNow={onCreate}
+                onLoadIntoEditor={(generated) => {
+                  setDraftExercise({
+                    missionId: generated.missionId,
+                    skill: generated.skill,
+                    title: generated.title,
+                    instructions: generated.instructions,
+                    updatedAt: Date.now(),
+                  });
+                  teacherAi.clearVariation();
+                }}
+                onRegenerate={
+                  variationTargetExercise
+                    ? () =>
+                        teacherAi.requestExerciseVariation(variationTargetExercise, {
+                          nextSeed: true,
+                        })
+                    : null
+                }
+                onClose={teacherAi.clearVariation}
+              />
             </div>
           </section>
         )}
@@ -353,6 +424,26 @@ export default function TeacherDashboard({
                   <Sparkle size={16} weight="fill" />
                   <span>{aiStatus === 'loading' ? 'PIPO analizando el curso...' : 'Generar diagnóstico con PIPO'}</span>
                 </button>
+              </div>
+
+              <div className="ai-teacher-analytics-stack">
+                <GroupWeaknessRadarCard
+                  group={group}
+                  radar={teacherAi.radar}
+                  loading={teacherAi.radarLoading}
+                  onRefresh={teacherAi.reloadRadar}
+                />
+
+                <StudentBlockageAlertsCard
+                  group={group}
+                  alerts={teacherAi.alerts}
+                  dismissedCount={teacherAi.dismissedCount}
+                  loading={teacherAi.alertsLoading}
+                  onRefresh={teacherAi.reloadAlerts}
+                  onDismiss={teacherAi.dismissAlert}
+                  onRestoreDismissed={teacherAi.restoreDismissedAlerts}
+                  onAssignSupport={handleAssignBlockageSupport}
+                />
               </div>
 
               <TeacherAiInsightsPanel

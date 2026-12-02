@@ -53,16 +53,6 @@
   filter: drop-shadow(0 0 12px rgba(27, 126, 220, 0.55));
 }
 
-.brand-badge-icon {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--rounded-sm);
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
 .global-nav-links {
   display: flex;
   align-items: center;
@@ -359,16 +349,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-}
-
-.sub-nav-title {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.19;
-  letter-spacing: 0.231px;
-  color: var(--color-ink);
-  white-space: nowrap;
 }
 
 .sub-nav-controls {

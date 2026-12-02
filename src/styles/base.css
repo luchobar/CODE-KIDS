@@ -289,14 +289,3 @@ textarea {
   border-radius: var(--rounded-lg);
   padding: var(--space-lg);
 }
-
-.offline-caption {
-  text-align: center;
-  font-size: 0.875rem;
-  color: var(--color-ink-muted-48);
-  margin-top: var(--space-md);
-}
-
-.offline-caption.on-dark {
-  color: var(--color-body-muted);
-}

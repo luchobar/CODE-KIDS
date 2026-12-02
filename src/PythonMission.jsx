@@ -9,6 +9,8 @@ import {
   TerminalWindow,
 } from '@phosphor-icons/react';
 import { FormattedInstructions } from './components/ui/FormattedInstructions.jsx';
+import CauseEffectComparator from './components/ui/CauseEffectComparator.jsx';
+import MicroChallengeCard from './components/ui/MicroChallengeCard.jsx';
 import MissionWorkspaceShell from './components/ui/MissionWorkspaceShell.jsx';
 import PipoCoachCard from './components/ui/PipoCoachCard.jsx';
 import RobotGridStage from './components/ui/RobotGridStage.jsx';
@@ -20,6 +22,7 @@ import {
 import { evaluatePythonFunctionMission } from './expansionCatalog.js';
 import { isCompactViewport, useCodeSnippetEditor } from './hooks/useCodeSnippetEditor.js';
 import { usePipoExerciseCoach } from './hooks/usePipoExerciseCoach.js';
+import { useStudentAiTools } from './hooks/useStudentAiTools.js';
 import './PythonMission.css';
 
 const FUNCTION_SNIPPETS = [
@@ -78,6 +81,18 @@ export default function PythonMission({
   const [mobileTab, setMobileTab] = useState('editor');
   const { coachFeedback, coachLoading, requestCoachFeedback, resetCoachFeedback } =
     usePipoExerciseCoach();
+  const aiTools = useStudentAiTools(mission?.id || 'python');
+
+  const buildAiContext = (overrideError = '') => ({
+    missionId: mission?.id || 'python',
+    skill: 'Python',
+    language: 'Python',
+    challengeTitle: mission?.title || 'Misión Python',
+    instructions: mission?.explanation || mission?.objective || '',
+    codeOrBlocks: code,
+    errorHint: overrideError || (!outcome?.passed ? outcome?.message || '' : ''),
+    attempts,
+  });
 
   const clearTimers = () => {
     if (stepTimerRef.current) {
@@ -276,6 +291,13 @@ export default function PythonMission({
       onToggleHint={() =>
         setHintIndex((idx) => (idx >= (mission?.hints?.length || 0) ? 0 : idx + 1))
       }
+      progressiveHints={{
+        activeLevel: aiTools.activeHintLevel,
+        loadingLevel: aiTools.hintLoadingLevel,
+        hintsByLevel: aiTools.hintsByLevel,
+        onRequestLevel: (level) => aiTools.requestHintLevel(level, buildAiContext()),
+        onHide: aiTools.hideHints,
+      }}
       mobileTab={mobileTab}
       onChangeMobileTab={setMobileTab}
       editorTabContent={
@@ -440,6 +462,38 @@ export default function PythonMission({
           feedback={coachFeedback}
           loading={coachLoading}
           success={Boolean(outcome?.passed)}
+          onPracticeWeakness={
+            outcome && !outcome.passed
+              ? () => aiTools.requestMicroChallenge(buildAiContext())
+              : null
+          }
+          microChallengeLoading={aiTools.microChallengeLoading}
+          onToggleCauseEffect={
+            outcome && !outcome.passed
+              ? () => aiTools.toggleCauseEffect(buildAiContext())
+              : null
+          }
+          causeEffectOpen={aiTools.causeEffectOpen}
+          causeEffectLoading={aiTools.causeEffectLoading}
+          extraSlot={
+            <>
+              <CauseEffectComparator
+                comparison={aiTools.causeEffect}
+                loading={aiTools.causeEffectLoading}
+                open={aiTools.causeEffectOpen}
+                onClose={() => aiTools.toggleCauseEffect(buildAiContext())}
+              />
+              <MicroChallengeCard
+                challenge={aiTools.microChallenge}
+                loading={aiTools.microChallengeLoading}
+                open={aiTools.microChallengeOpen}
+                onClose={aiTools.closeMicroChallenge}
+                onRegenerate={() =>
+                  aiTools.requestMicroChallenge(buildAiContext(), { forceRefresh: true })
+                }
+              />
+            </>
+          }
         />
       }
       hasNextMission={selectedIndex < missions.length - 1}

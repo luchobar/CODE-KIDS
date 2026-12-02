@@ -1,8 +1,17 @@
 import { useState } from 'react';
-import { BookOpen, Check, ClipboardText, NotePencil, WarningCircle, X } from '@phosphor-icons/react';
+import {
+  BookOpen,
+  Check,
+  ClipboardText,
+  MagicWand,
+  NotePencil,
+  WarningCircle,
+  X,
+} from '@phosphor-icons/react';
 
 /**
- * Panel CRUD docente para editar/eliminar retos publicados y calificar entregas del grupo.
+ * Panel CRUD docente para editar/eliminar retos publicados, generar variaciones equivalentes
+ * con PIPO y calificar entregas del grupo.
  */
 export default function AssignmentResultsPanel({
   submissions = [],
@@ -10,6 +19,8 @@ export default function AssignmentResultsPanel({
   onUpdateAssignment,
   onDeleteAssignment,
   onGradeSubmission,
+  onRequestVariation = null,
+  variationLoadingId = '',
 }) {
   const [editingAssignmentId, setEditingAssignmentId] = useState(null);
   const [editTitle, setEditTitle] = useState('');
@@ -74,7 +85,7 @@ export default function AssignmentResultsPanel({
       <div className="card-header-row">
         <div>
           <h3>Gestión de Retos ({assignments.length}) y Entregas ({submissions.length})</h3>
-          <p>CRUD completo: edita o elimina retos publicados y califica entregas del grupo.</p>
+          <p>CRUD completo: edita, elimina, crea variaciones equivalentes y califica entregas del grupo.</p>
         </div>
         <ClipboardText size={22} weight="regular" />
       </div>
@@ -92,6 +103,8 @@ export default function AssignmentResultsPanel({
             const isEditing = editingAssignmentId === item.id;
             const isConfirmingDelete = confirmDeleteId === item.id;
             const isBusy = busyId === item.id;
+            const isGeneratingVariation =
+              Boolean(variationLoadingId) && String(variationLoadingId) === String(item.id);
 
             return (
               <article className="submission-item-card" key={item.id}>
@@ -138,6 +151,19 @@ export default function AssignmentResultsPanel({
                         </small>
                       </div>
                       <div className="inline-actions-row">
+                        {onRequestVariation && (
+                          <button
+                            type="button"
+                            className="ai-action-pill is-violet"
+                            disabled={Boolean(variationLoadingId)}
+                            onClick={() => onRequestVariation(item)}
+                          >
+                            <MagicWand size={14} weight="fill" />
+                            <span>
+                              {isGeneratingVariation ? 'Creando...' : 'Crear variación'}
+                            </span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="button-secondary-pill"
