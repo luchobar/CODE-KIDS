@@ -65,8 +65,22 @@ export const UNIVERSITY_ACCOUNTS = {
 };
 
 export const DEFAULT_COURSES = [
-  { id: 1, codigoGrupo: '5° A', nombre: 'Grado 5° A - Pensamiento Computacional', anioEscolar: 2026 },
-  { id: 2, codigoGrupo: '6° B', nombre: 'Grado 6° B - Lógica e Algoritmia', anioEscolar: 2026 },
+  {
+    id: 1,
+    codigoGrupo: '5° A',
+    nombre: 'Grado 5° A - Pensamiento Computacional',
+    anioEscolar: 2026,
+    docenteId: 4,
+    docenteEmail: 'alex.profe@codekids.edu.co',
+  },
+  {
+    id: 2,
+    codigoGrupo: '6° B',
+    nombre: 'Grado 6° B - Lógica y Algoritmia',
+    anioEscolar: 2026,
+    docenteId: 4,
+    docenteEmail: 'alex.profe@codekids.edu.co',
+  },
 ];
 
 export const DEFAULT_DB_STUDENTS = [

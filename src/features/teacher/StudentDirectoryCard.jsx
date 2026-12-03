@@ -7,6 +7,7 @@ import { AvatarGlyph } from '../../components/layout/Glyphs.jsx';
  */
 export default function StudentDirectoryCard({
   group,
+  teacherCourseCodes = [],
   allStudents,
   enrolledDbStudents,
   enrolledIdsInCurrentGroup,
@@ -136,10 +137,13 @@ export default function StudentDirectoryCard({
               (id) => String(id) === String(student.id),
             );
             const isBusy = String(pendingStudentId) === String(student.id);
+            const allowedSet = new Set(teacherCourseCodes);
             const studentCourses = Object.entries(enrollmentsByGroup)
               .filter(
-                ([, ids]) =>
-                  Array.isArray(ids) && ids.some((id) => String(id) === String(student.id)),
+                ([cCode, ids]) =>
+                  (allowedSet.size === 0 || allowedSet.has(cCode)) &&
+                  Array.isArray(ids) &&
+                  ids.some((id) => String(id) === String(student.id)),
               )
               .map(([cCode]) => cCode);
 

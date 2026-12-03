@@ -16,7 +16,7 @@ import { useAccessibility } from './hooks/useAccessibility.js';
 import { useAppSession } from './hooks/useAppSession.js';
 import { useClassroomState } from './hooks/useClassroomState.js';
 import { usePortalNavigation } from './hooks/usePortalNavigation.js';
-import { DEFAULT_COURSES } from './data/seedData.js';
+import { filterCoursesForTeacher } from './data/classroomStats.js';
 
 function resolveInitialPublicView() {
   if (typeof window === 'undefined') return 'landing';
@@ -93,7 +93,11 @@ export default function App() {
     handleGradeSubmission,
   } = useClassroomState({
     setState,
-    getTeacherId: () => (typeof state.user?.id === 'number' ? state.user.id : 4),
+    getTeacherId: () => state.user?.id ?? null,
+    getTeacherProfile: () =>
+      state.user
+        ? { id: state.user.id, email: state.user.email, role: state.user.role }
+        : null,
   });
 
   classroomRefreshRef.current = refreshClassroomData;
@@ -201,10 +205,12 @@ export default function App() {
   };
 
   const teacherCourses =
-    classroomData.courses?.length > 0 ? classroomData.courses : DEFAULT_COURSES;
+    state.user?.role === 'teacher'
+      ? filterCoursesForTeacher(classroomData.courses || [], state.user)
+      : classroomData.courses || [];
   const activeTeacherGroup = teacherCourses.some((c) => c.codigoGrupo === teacherGroup)
     ? teacherGroup
-    : teacherCourses[0]?.codigoGrupo || '5° A';
+    : teacherCourses[0]?.codigoGrupo || '';
 
   const studentGroup = state.user?.group || '5° A';
   const studentPendingCount =
@@ -219,7 +225,7 @@ export default function App() {
           ).length
       : 0;
   const teacherAssignmentsCount =
-    state.user?.role === 'teacher'
+    state.user?.role === 'teacher' && activeTeacherGroup
       ? (state.assignments || []).filter((a) => a.group === activeTeacherGroup).length
       : 0;
 

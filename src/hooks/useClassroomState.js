@@ -14,15 +14,23 @@ import { DEFAULT_COURSES } from '../data/seedData.js';
 import { SAMPLE_STUDENTS } from '../domain/gamificationCatalog.js';
 
 /**
- * Administra cursos, matrículas, retos y entregas de aula sincronizados con la capa de datos.
+ * Administra cursos (con propiedad estricta por docente), matrículas, retos y entregas de aula.
  */
-export function useClassroomState({ setState, getTeacherId }) {
+export function useClassroomState({ setState, getTeacherId, getTeacherProfile }) {
   const [classroomData, setClassroomData] = useState({
     courses: DEFAULT_COURSES,
     students: SAMPLE_STUDENTS,
     enrollmentsByGroup: { '5° A': [1, 2, 3], '6° B': [] },
   });
   const [classroomError, setClassroomError] = useState('');
+
+  const resolveTeacherMeta = useCallback(() => {
+    const profile = getTeacherProfile?.() || null;
+    return {
+      docenteId: profile?.id ?? getTeacherId?.() ?? null,
+      docenteEmail: String(profile?.email || '').trim().toLowerCase(),
+    };
+  }, [getTeacherId, getTeacherProfile]);
 
   const applyClassroomSnapshot = useCallback((updated) => {
     if (!updated) return;
@@ -64,50 +72,58 @@ export function useClassroomState({ setState, getTeacherId }) {
 
   const handleCreateCourse = useCallback(
     async ({ codigoGrupo, nombre, studentIds = [] }) => {
+      const { docenteId, docenteEmail } = resolveTeacherMeta();
       const updated = await createCourseInSupabase({
         codigoGrupo,
         nombre,
-        docenteId: getTeacherId(),
+        docenteId,
+        docenteEmail,
         studentIds,
       });
       applyClassroomSnapshot(updated);
     },
-    [applyClassroomSnapshot, getTeacherId],
+    [applyClassroomSnapshot, resolveTeacherMeta],
   );
 
   const handleToggleEnrollment = useCallback(
     async ({ codigoGrupo, studentId, enroll }) => {
+      const { docenteId, docenteEmail } = resolveTeacherMeta();
       const updated = await setStudentCourseEnrollment({
         codigoGrupo,
         studentId,
         enroll,
-        docenteId: getTeacherId(),
+        docenteId,
+        docenteEmail,
       });
       applyClassroomSnapshot(updated);
     },
-    [applyClassroomSnapshot, getTeacherId],
+    [applyClassroomSnapshot, resolveTeacherMeta],
   );
 
   const handleBulkEnrollAll = useCallback(
     async (codigoGrupo, allStudentIds = []) => {
+      const { docenteId, docenteEmail } = resolveTeacherMeta();
       const updated = await createCourseInSupabase({
         codigoGrupo,
         nombre:
           classroomData.courses.find((c) => c.codigoGrupo === codigoGrupo)?.nombre ||
           `Curso ${codigoGrupo}`,
-        docenteId: getTeacherId(),
+        docenteId,
+        docenteEmail,
         studentIds: allStudentIds,
       });
       applyClassroomSnapshot(updated);
     },
-    [applyClassroomSnapshot, classroomData.courses, getTeacherId],
+    [applyClassroomSnapshot, classroomData.courses, resolveTeacherMeta],
   );
 
   const createAssignment = useCallback(
     async (assignment) => {
+      const { docenteId, docenteEmail } = resolveTeacherMeta();
       const saved = await createClassroomAssignmentInSupabase({
         ...assignment,
-        docenteId: getTeacherId(),
+        docenteId,
+        docenteEmail,
       });
       setState((current) => ({
         ...current,
@@ -120,7 +136,7 @@ export function useClassroomState({ setState, getTeacherId }) {
         ],
       }));
     },
-    [getTeacherId, setState],
+    [resolveTeacherMeta, setState],
   );
 
   const handleUpdateAssignment = useCallback(

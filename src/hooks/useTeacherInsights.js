@@ -23,6 +23,11 @@ export function useTeacherInsights({
 
   const loadInsights = useCallback(
     async (overrideFocus) => {
+      if (!group) {
+        setAiInsights(null);
+        setAiStatus('idle');
+        return;
+      }
       const activeFocus =
         typeof overrideFocus === 'string' ? overrideFocus.trim() : teacherFocus.trim();
 

@@ -19,6 +19,7 @@ export async function createClassroomAssignmentInSupabase({
   missionId,
   templateId,
   docenteId,
+  docenteEmail = '',
 }) {
   const cleanGroup = String(group || '5° A').trim();
   const resolvedTemplate = inferTemplateIdFromMission(missionId, skill, templateId);

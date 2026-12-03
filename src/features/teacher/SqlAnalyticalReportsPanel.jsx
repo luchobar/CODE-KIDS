@@ -14,12 +14,18 @@ export default function SqlAnalyticalReportsPanel({ group }) {
   const [error, setError] = useState('');
 
   const refreshReports = async () => {
+    if (!group) {
+      setReports(null);
+      setRanking([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const [repData, rankData] = await Promise.all([
-        getAllAnalyticalReports({ aulaCodigo: null, threshold: 3.0 }),
-        getClassroomRanking({ codigoGrupo: group || '5° A' }),
+        getAllAnalyticalReports({ aulaCodigo: group, threshold: 3.0 }),
+        getClassroomRanking({ codigoGrupo: group }),
       ]);
       setReports(repData);
       setRanking(rankData?.ranking || []);

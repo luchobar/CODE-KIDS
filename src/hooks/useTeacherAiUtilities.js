@@ -217,6 +217,11 @@ export function useTeacherAiUtilities({
 
   const loadRadar = useCallback(
     async ({ forceRefresh = false } = {}) => {
+      if (!group) {
+        setRadar(null);
+        setRadarLoading(false);
+        return null;
+      }
       const cacheKey = `${LOCAL_CACHE_PREFIX}radar:${group}:${visibleStudents.length}:${groupSubmissions.length}`;
       if (!forceRefresh) {
         const localCached = readLocalJson(cacheKey);
@@ -253,6 +258,11 @@ export function useTeacherAiUtilities({
 
   const loadAlerts = useCallback(
     async ({ forceRefresh = false } = {}) => {
+      if (!group) {
+        setAlertsData(null);
+        setAlertsLoading(false);
+        return null;
+      }
       const cacheKey = `${LOCAL_CACHE_PREFIX}alerts:${group}:${visibleStudents.length}:${groupSubmissions.length}`;
       if (!forceRefresh) {
         const localCached = readLocalJson(cacheKey);

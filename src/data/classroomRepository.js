@@ -1,5 +1,6 @@
 import {
   computeStudentStats,
+  courseBelongsToTeacher,
   ensureAulaIdForGroup,
   inferTemplateIdFromMission,
   resolveAulaIdByGroup,
@@ -153,13 +154,31 @@ function mapRemoteAssignmentsAndSubmissions(
   return { dbAssignments, dbSubmissions };
 }
 
+function normalizeCourseOwnership(course) {
+  if (!course?.codigoGrupo) return course;
+  const code = String(course.codigoGrupo).trim().toLowerCase();
+  if (
+    course.docenteId === undefined &&
+    !course.docenteEmail &&
+    (code === '5° a' || code === '6° b')
+  ) {
+    return {
+      ...course,
+      docenteId: 4,
+      docenteEmail: 'alex.profe@codekids.edu.co',
+    };
+  }
+  return course;
+}
+
 /**
- * Carga cursos, estudiantes registrados, matrículas, retos y entregas consolidando Supabase y caché local.
+ * Carga cursos (con propietario docente), estudiantes registrados, matrículas, retos y entregas
+ * consolidando Supabase y caché local.
  */
 export async function loadTeacherClassroomData() {
   const cache = readClassroomCache();
   let dbStudents = [...DEFAULT_DB_STUDENTS];
-  let dbCourses = [...cache.courses];
+  let dbCourses = (cache.courses || []).map(normalizeCourseOwnership);
   const enrollmentsByGroup = { ...cache.enrollmentsByGroup };
   let dbAssignments = [...cache.assignments];
   let dbSubmissions = [...cache.submissions];
@@ -168,6 +187,7 @@ export async function loadTeacherClassroomData() {
     try {
       const [
         { data: usuariosRows },
+        { data: docentesRows },
         { data: perfilesRows },
         { data: progresoRows },
         { data: aulasRows },
@@ -180,6 +200,10 @@ export async function loadTeacherClassroomData() {
           .select('id, nombre, correo, rol, activo')
           .eq('rol', 'estudiante')
           .order('id', { ascending: true }),
+        supabase
+          .from('usuarios')
+          .select('id, correo')
+          .in('rol', ['docente', 'admin']),
         supabase
           .from('perfiles_gamificacion')
           .select('usuario_id, puntos_xp, nivel_actual, saldo_monedas, dias_racha, avatar_activo_id, puntajes_diagnostico'),
@@ -201,22 +225,36 @@ export async function loadTeacherClassroomData() {
 
       dbStudents = mergeRemoteStudents(usuariosRows, perfilesRows, progresoRows, dbStudents);
 
+      const teacherEmailById = new Map(
+        (docentesRows || []).map((t) => [Number(t.id), String(t.correo || '').trim().toLowerCase()]),
+      );
+
       const aulaIdToGroup = new Map();
       if (Array.isArray(aulasRows) && aulasRows.length > 0) {
         const remoteCourses = aulasRows.map((a) => {
           aulaIdToGroup.set(Number(a.id), a.codigo_grupo);
+          const dId = a.docente_id !== undefined && a.docente_id !== null ? Number(a.docente_id) : undefined;
           return {
             id: Number(a.id),
             codigoGrupo: a.codigo_grupo,
             nombre: a.nombre,
             anioEscolar: a.anio_escolar || 2026,
+            docenteId: dId,
+            docenteEmail: dId !== undefined ? teacherEmailById.get(dId) || '' : '',
           };
         });
         const mergedCourseMap = new Map();
         [...DEFAULT_COURSES, ...dbCourses, ...remoteCourses].forEach((c) => {
-          if (c?.codigoGrupo) mergedCourseMap.set(c.codigoGrupo, c);
+          if (!c?.codigoGrupo) return;
+          const prev = mergedCourseMap.get(c.codigoGrupo);
+          mergedCourseMap.set(c.codigoGrupo, {
+            ...(prev || {}),
+            ...c,
+            docenteId: c.docenteId ?? prev?.docenteId,
+            docenteEmail: c.docenteEmail || prev?.docenteEmail || '',
+          });
         });
-        dbCourses = Array.from(mergedCourseMap.values());
+        dbCourses = Array.from(mergedCourseMap.values()).map(normalizeCourseOwnership);
       }
 
       if (Array.isArray(matriculasRows) && aulaIdToGroup.size > 0) {
@@ -297,25 +335,82 @@ export async function loadTeacherClassroomData() {
 }
 
 /**
- * Crea un curso nuevo e inscribe estudiantes iniciales en Supabase y caché local.
+ * Crea un curso nuevo propiedad exclusiva del docente autenticado e inscribe sus estudiantes iniciales.
+ * Impide sobrescribir o apropiarse de un curso cuyo código ya pertenezca a otro docente.
  */
-export async function createCourseInSupabase({ codigoGrupo, nombre, docenteId, studentIds = [] }) {
+export async function createCourseInSupabase({
+  codigoGrupo,
+  nombre,
+  docenteId,
+  docenteEmail = '',
+  studentIds = [],
+}) {
   const cleanCode = String(codigoGrupo || '').trim();
   const cleanName = String(nombre || '').trim() || `Curso ${cleanCode}`;
+  const cleanEmail = String(docenteEmail || '').trim().toLowerCase();
+  const teacherIdentity = { id: docenteId, email: cleanEmail };
+
   if (!cleanCode) {
     throw new Error('Ingresa el código o identificador del curso (ej. 7° A).');
   }
 
   const cache = readClassroomCache();
-  const existingIdx = cache.courses.findIndex(
-    (c) => c.codigoGrupo.toLowerCase() === cleanCode.toLowerCase(),
+  const normalizedCacheCourses = (cache.courses || []).map(normalizeCourseOwnership);
+  const existingIdx = normalizedCacheCourses.findIndex(
+    (c) => String(c.codigoGrupo || '').toLowerCase() === cleanCode.toLowerCase(),
   );
+
+  if (existingIdx >= 0 && !courseBelongsToTeacher(normalizedCacheCourses[existingIdx], teacherIdentity)) {
+    throw new Error(
+      `El código de curso «${cleanCode}» ya fue creado por otro docente. Elige un código distinto (ej. ${cleanCode} - G2).`,
+    );
+  }
+
+  let remoteAulaId = null;
+  if (supabase) {
+    remoteAulaId = await ensureAulaIdForGroup(cleanCode, cleanName, docenteId, cleanEmail);
+    if (remoteAulaId && studentIds.length > 0) {
+      const numericIds = studentIds
+        .map((id) => parsePositiveIntId(id))
+        .filter((id) => id !== null);
+      if (numericIds.length > 0) {
+        try {
+          await supabase
+            .from('matriculas_aula')
+            .upsert(
+              numericIds.map((estudiante_id) => ({ aula_id: remoteAulaId, estudiante_id })),
+              { onConflict: 'aula_id,estudiante_id' },
+            );
+        } catch {
+          // Matrícula preservada en caché local.
+        }
+      }
+    }
+  }
+
   const nextCourses =
     existingIdx >= 0
-      ? cache.courses.map((c, idx) => (idx === existingIdx ? { ...c, nombre: cleanName } : c))
+      ? normalizedCacheCourses.map((c, idx) =>
+          idx === existingIdx
+            ? {
+                ...c,
+                id: remoteAulaId || c.id,
+                nombre: cleanName,
+                docenteId: docenteId ?? c.docenteId,
+                docenteEmail: cleanEmail || c.docenteEmail || '',
+              }
+            : c,
+        )
       : [
-          ...cache.courses,
-          { id: Date.now(), codigoGrupo: cleanCode, nombre: cleanName, anioEscolar: 2026 },
+          ...normalizedCacheCourses,
+          {
+            id: remoteAulaId || Date.now(),
+            codigoGrupo: cleanCode,
+            nombre: cleanName,
+            anioEscolar: 2026,
+            docenteId: docenteId ?? null,
+            docenteEmail: cleanEmail,
+          },
         ];
 
   const currentEnrolled = cache.enrollmentsByGroup[cleanCode] || [];
@@ -328,38 +423,18 @@ export async function createCourseInSupabase({ codigoGrupo, nombre, docenteId, s
 
   writeClassroomCache({ courses: nextCourses, enrollmentsByGroup: nextEnrollments });
 
-  if (supabase) {
-    try {
-      const aulaId = await ensureAulaIdForGroup(cleanCode, cleanName, docenteId);
-      if (aulaId && studentIds.length > 0) {
-        const numericIds = studentIds
-          .map((id) => parsePositiveIntId(id))
-          .filter((id) => id !== null);
-        if (numericIds.length > 0) {
-          await supabase
-            .from('matriculas_aula')
-            .upsert(
-              numericIds.map((estudiante_id) => ({ aula_id: aulaId, estudiante_id })),
-              { onConflict: 'aula_id,estudiante_id' },
-            );
-        }
-      }
-    } catch {
-      // Curso preservado en caché local.
-    }
-  }
-
   return loadTeacherClassroomData();
 }
 
 /**
- * Matricula o retira un estudiante de un curso evitando doble escritura si Tier 2 confirma.
+ * Matricula o retira un estudiante exclusivamente dentro de un curso propiedad del docente actual.
  */
 export async function setStudentCourseEnrollment({
   codigoGrupo,
   studentId,
   enroll = true,
   docenteId,
+  docenteEmail = '',
 }) {
   const cleanCode = String(codigoGrupo || '').trim();
   const validStudentId = parsePositiveIntId(studentId);
@@ -368,6 +443,19 @@ export async function setStudentCourseEnrollment({
   }
 
   const cache = readClassroomCache();
+  const normalizedCourses = (cache.courses || []).map(normalizeCourseOwnership);
+  const targetCourse = normalizedCourses.find(
+    (c) => String(c.codigoGrupo || '').trim().toLowerCase() === cleanCode.toLowerCase(),
+  );
+  const teacherIdentity = {
+    id: docenteId,
+    email: String(docenteEmail || '').trim().toLowerCase(),
+  };
+
+  if (!targetCourse || !courseBelongsToTeacher(targetCourse, teacherIdentity)) {
+    throw new Error('Solo puedes inscribir o retirar estudiantes en cursos creados por ti.');
+  }
+
   const currentList = cache.enrollmentsByGroup[cleanCode] || [];
   const nextList = enroll
     ? Array.from(new Set([...currentList, studentId]))
@@ -378,7 +466,7 @@ export async function setStudentCourseEnrollment({
   });
 
   if (validStudentId !== null) {
-    const resolvedAulaId = resolveAulaIdByGroup(cleanCode, cache.courses) || 1;
+    const resolvedAulaId = resolveAulaIdByGroup(cleanCode, normalizedCourses) || 1;
     const apiRes = enroll
       ? await callTier2Api(`/classrooms/${resolvedAulaId}/enrollments`, {
           method: 'POST',
@@ -392,7 +480,12 @@ export async function setStudentCourseEnrollment({
     const tier2Confirmed = Boolean(apiRes?.httpOk && apiRes?.data?.ok);
     if (!tier2Confirmed && supabase) {
       try {
-        const aulaId = await ensureAulaIdForGroup(cleanCode, `Curso ${cleanCode}`, docenteId);
+        const aulaId = await ensureAulaIdForGroup(
+          cleanCode,
+          targetCourse.nombre || `Curso ${cleanCode}`,
+          docenteId,
+          docenteEmail,
+        );
         if (aulaId) {
           if (enroll) {
             await supabase

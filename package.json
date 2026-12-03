@@ -7,7 +7,7 @@
     "dev": "vite",
     "api": "node server.js",
     "ollama:check": "node -e \"import('./server.js').then((m) => m.ensureOllamaReady({ warmup: true, log: true }))\"",
-    "test": "node --test server/auth/__tests__/auth.security.test.js server/api/__tests__/crud_and_reports.test.js server/ai/__tests__/ai_utilities.test.js",
+    "test": "node --test server/auth/__tests__/auth.security.test.js server/api/__tests__/crud_and_reports.test.js server/ai/__tests__/ai_utilities.test.js src/data/__tests__/teacher_course_isolation.test.js",
     "build": "vite build",
     "preview": "vite preview"
   },

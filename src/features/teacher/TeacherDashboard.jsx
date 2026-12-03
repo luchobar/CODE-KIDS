@@ -7,7 +7,6 @@ import {
   UsersThree,
 } from '@phosphor-icons/react';
 import StatCard from '../../components/layout/StatCard.jsx';
-import { DEFAULT_COURSES } from '../../data/seedData.js';
 import { SAMPLE_STUDENTS } from '../../domain/gamificationCatalog.js';
 import { useTeacherInsights } from '../../hooks/useTeacherInsights.js';
 import { useTeacherAiUtilities } from '../../hooks/useTeacherAiUtilities.js';
@@ -23,8 +22,9 @@ import TeacherAiInsightsPanel from './TeacherAiInsightsPanel.jsx';
 import TeacherPedagogyGuide from './TeacherPedagogyGuide.jsx';
 
 /**
- * Consola docente multi-vista controlada desde la barra de navegación global unificada
- * (sin barras de pestañas duplicadas).
+ * Consola docente multi-vista (modelo colegio):
+ * cada docente accede únicamente a los cursos que ha creado y solo puede
+ * inscribir estudiantes, publicar retos y ver analítica dentro de sus propios cursos.
  */
 export default function TeacherDashboard({
   state,
@@ -44,13 +44,20 @@ export default function TeacherDashboard({
   selectedGroup,
   onSelectGroup,
 }) {
-  const courseList = courses.length > 0 ? courses : DEFAULT_COURSES;
-  const [fallbackGroup, setFallbackGroup] = useState(courseList[0]?.codigoGrupo || '5° A');
+  const courseList = Array.isArray(courses) ? courses : [];
+  const hasCourses = courseList.length > 0;
+  const [fallbackGroup, setFallbackGroup] = useState(courseList[0]?.codigoGrupo || '');
   const [fallbackTab, setFallbackTab] = useState('overview');
   const [draftExercise, setDraftExercise] = useState(null);
   const [assignedProposalIds, setAssignedProposalIds] = useState([]);
 
-  const group = selectedGroup || fallbackGroup;
+  const rawGroup = selectedGroup || fallbackGroup;
+  const group = hasCourses
+    ? courseList.some((c) => c.codigoGrupo === rawGroup)
+      ? rawGroup
+      : courseList[0].codigoGrupo
+    : '';
+
   const setGroup = (nextGroup) => {
     if (onSelectGroup) onSelectGroup(nextGroup);
     else setFallbackGroup(nextGroup);
@@ -63,30 +70,39 @@ export default function TeacherDashboard({
   };
 
   const allStudents = dbStudents.length > 0 ? dbStudents : SAMPLE_STUDENTS;
-  const enrolledIdsInCurrentGroup = enrollmentsByGroup[group] || [];
+  const ownedCourseCodes = useMemo(
+    () => courseList.map((c) => c.codigoGrupo),
+    [courseList],
+  );
+  const enrolledIdsInCurrentGroup = group ? enrollmentsByGroup[group] || [] : [];
 
   const enrolledDbStudents = useMemo(
     () =>
-      allStudents.filter((student) =>
-        enrolledIdsInCurrentGroup.some((id) => String(id) === String(student.id)),
-      ),
-    [allStudents, enrolledIdsInCurrentGroup],
+      group
+        ? allStudents.filter((student) =>
+            enrolledIdsInCurrentGroup.some((id) => String(id) === String(student.id)),
+          )
+        : [],
+    [allStudents, enrolledIdsInCurrentGroup, group],
   );
 
   const groupAssignments = useMemo(
-    () => (state.assignments || []).filter((assignment) => assignment.group === group),
+    () => (group ? (state.assignments || []).filter((assignment) => assignment.group === group) : []),
     [state.assignments, group],
   );
 
   const groupSubmissions = useMemo(
     () =>
-      (state.submissions || [])
-        .filter((submission) => submission.group === group)
-        .sort((a, b) => b.createdAt - a.createdAt),
+      group
+        ? (state.submissions || [])
+            .filter((submission) => submission.group === group)
+            .sort((a, b) => b.createdAt - a.createdAt)
+        : [],
     [state.submissions, group],
   );
 
   const visibleStudents = useMemo(() => {
+    if (!group) return [];
     const submissionStudents = [...new Set(groupSubmissions.map((s) => s.studentName))].map(
       (name) => {
         const rows = groupSubmissions.filter((s) => s.studentName === name);
@@ -153,6 +169,7 @@ export default function TeacherDashboard({
   };
 
   const handleAssignProposal = async (proposal, proposalKey) => {
+    if (!group) return;
     await onCreate({
       title: proposal.title,
       instructions: proposal.instructions,
@@ -177,6 +194,22 @@ export default function TeacherDashboard({
 
   const currentCourseMeta = courseList.find((c) => c.codigoGrupo === group);
 
+  const renderNoCourseNotice = (description) => (
+    <div className="dark-empty-card" role="status">
+      <GraduationCap size={32} weight="duotone" />
+      <h3>Aún no has creado ningún curso</h3>
+      <p>{description}</p>
+      <button
+        type="button"
+        className="button-primary"
+        onClick={() => changeTab('courses')}
+      >
+        <Plus size={15} weight="bold" />
+        <span>Crear mi primer curso</span>
+      </button>
+    </div>
+  );
+
   return (
     <main id="top" className="apple-page">
       <div key={currentTab} className="view-stage-panel">
@@ -188,25 +221,35 @@ export default function TeacherDashboard({
                   <span className="hero-eyebrow">PANEL DOCENTE | {state.user.name.toUpperCase()}</span>
                   <h1 className="hero-display">Gestión de aula sin fricciones.</h1>
                   <p className="hero-lead">
-                    Supervisa el curso <b>{group}</b>, administra matrículas y publica actividades interactivas de programación.
+                    {hasCourses ? (
+                      <>
+                        Supervisa tu curso <b>{group}</b>, administra matrículas y publica actividades interactivas de programación.
+                      </>
+                    ) : (
+                      <>
+                        Crea tu primer curso para comenzar a inscribir estudiantes, publicar actividades y activar el seguimiento inteligente de PIPO.
+                      </>
+                    )}
                   </p>
                   <div className="teacher-hero-actions">
                     <button
                       type="button"
-                      className="button-secondary-pill"
+                      className={hasCourses ? 'button-secondary-pill' : 'button-primary'}
                       onClick={() => changeTab('courses')}
                     >
                       <Plus size={15} weight="bold" />
-                      <span>Crear curso / Inscribir</span>
+                      <span>{hasCourses ? 'Crear curso / Inscribir' : 'Crear mi primer curso'}</span>
                     </button>
-                    <button
-                      type="button"
-                      className="button-primary"
-                      onClick={() => changeTab('assignments')}
-                    >
-                      <NotePencil size={15} weight="bold" />
-                      <span>Asignar actividad</span>
-                    </button>
+                    {hasCourses && (
+                      <button
+                        type="button"
+                        className="button-primary"
+                        onClick={() => changeTab('assignments')}
+                      >
+                        <NotePencil size={15} weight="bold" />
+                        <span>Asignar actividad</span>
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="split-hero-visual">
@@ -226,85 +269,101 @@ export default function TeacherDashboard({
                 <div className="metrics-bento-grid">
                   <StatCard
                     icon={<GraduationCap size={22} weight="regular" />}
-                    label="Cursos activos"
+                    label="Mis cursos"
                     value={courseList.length}
-                    note={currentCourseMeta?.nombre || `Curso ${group}`}
+                    note={
+                      hasCourses
+                        ? currentCourseMeta?.nombre || `Curso ${group}`
+                        : 'Solo ves los cursos que tú creas'
+                    }
                     tone="lav"
                   />
                   <StatCard
                     icon={<UsersThree size={22} weight="regular" />}
-                    label={`Inscritos en ${group}`}
+                    label={hasCourses ? `Inscritos en ${group}` : 'Estudiantes inscritos'}
                     value={enrolledDbStudents.length}
-                    note={`De ${allStudents.length} estudiantes registrados`}
+                    note={
+                      hasCourses
+                        ? `De ${allStudents.length} estudiantes registrados`
+                        : 'Crea un curso para inscribir estudiantes'
+                    }
                     tone="blue"
                   />
                   <StatCard
                     icon={<NotePencil size={22} weight="regular" />}
                     label="Actividades"
                     value={groupAssignments.length}
-                    note={`Asignadas a ${group}`}
+                    note={hasCourses ? `Asignadas a ${group}` : 'Sin cursos activos todavía'}
                     tone="mint"
                   />
                 </div>
 
-                <div className="roster-header-bar">
-                  <div>
-                    <h2 className="display-lg">Avance del grupo {group}</h2>
-                    <p className="body-copy">
-                      Seguimiento individual de desempeño promedio y habilidad prioritaria a reforzar.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="button-secondary-pill"
-                    onClick={() => changeTab('analytics')}
-                  >
-                    <Sparkle size={15} weight="fill" />
-                    <span>Ver analítica e IA</span>
-                  </button>
-                </div>
+                {hasCourses ? (
+                  <>
+                    <div className="roster-header-bar">
+                      <div>
+                        <h2 className="display-lg">Avance de tu curso {group}</h2>
+                        <p className="body-copy">
+                          Seguimiento individual de desempeño promedio y habilidad prioritaria a reforzar.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="button-secondary-pill"
+                        onClick={() => changeTab('analytics')}
+                      >
+                        <Sparkle size={15} weight="fill" />
+                        <span>Ver analítica e IA</span>
+                      </button>
+                    </div>
 
-                {visibleStudents.length ? (
-                  <div className="student-roster-cards">
-                    {visibleStudents.map((student) => (
-                      <article className="roster-student-card" key={student.id || student.name}>
-                        <div className="roster-student-head">
-                          <span className="student-initial-badge">{student.name.charAt(0)}</span>
-                          <div>
-                            <h3>{student.name}</h3>
-                            <small>
-                              Curso {group}
-                              {student.email ? ` · ${student.email}` : ''}
-                            </small>
-                          </div>
-                          <strong className="roster-score-number">{student.score || 78}%</strong>
-                        </div>
-                        <div className="roster-student-meta">
-                          <span>Falencia a reforzar: {student.weak || 'Bucles'}</span>
-                          <span>{(student.score || 78) > 80 ? 'En camino' : 'Requiere refuerzo'}</span>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
+                    {visibleStudents.length ? (
+                      <div className="student-roster-cards">
+                        {visibleStudents.map((student) => (
+                          <article className="roster-student-card" key={student.id || student.name}>
+                            <div className="roster-student-head">
+                              <span className="student-initial-badge">{student.name.charAt(0)}</span>
+                              <div>
+                                <h3>{student.name}</h3>
+                                <small>
+                                  Curso {group}
+                                  {student.email ? ` · ${student.email}` : ''}
+                                </small>
+                              </div>
+                              <strong className="roster-score-number">{student.score || 78}%</strong>
+                            </div>
+                            <div className="roster-student-meta">
+                              <span>Falencia a reforzar: {student.weak || 'Bucles'}</span>
+                              <span>{(student.score || 78) > 80 ? 'En camino' : 'Requiere refuerzo'}</span>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="dark-empty-card" role="status">
+                        <UsersThree size={28} weight="regular" />
+                        <p>
+                          Aún no hay estudiantes inscritos en {group}. Ve a «Cursos» para inscribirlos en un clic.
+                        </p>
+                      </div>
+                    )}
+
+                    <StudentBlockageAlertsCard
+                      group={group}
+                      alerts={teacherAi.alerts}
+                      dismissedCount={teacherAi.dismissedCount}
+                      loading={teacherAi.alertsLoading}
+                      onRefresh={teacherAi.reloadAlerts}
+                      onDismiss={teacherAi.dismissAlert}
+                      onRestoreDismissed={teacherAi.restoreDismissedAlerts}
+                      onAssignSupport={handleAssignBlockageSupport}
+                    />
+                  </>
                 ) : (
-                  <div className="dark-empty-card" role="status">
-                    <UsersThree size={28} weight="regular" />
-                    <p>
-                      Aún no hay estudiantes inscritos en {group}. Ve a «Cursos y Matrícula» para inscribirlos en un clic.
-                    </p>
-                  </div>
+                  renderNoCourseNotice(
+                    'Cada docente gestiona únicamente sus propios cursos. Crea tu primer curso para poder agregar a tus estudiantes y hacer seguimiento a su progreso.',
+                  )
                 )}
-
-                <StudentBlockageAlertsCard
-                  group={group}
-                  alerts={teacherAi.alerts}
-                  dismissedCount={teacherAi.dismissedCount}
-                  loading={teacherAi.alertsLoading}
-                  onRefresh={teacherAi.reloadAlerts}
-                  onDismiss={teacherAi.dismissAlert}
-                  onRestoreDismissed={teacherAi.restoreDismissedAlerts}
-                  onAssignSupport={handleAssignBlockageSupport}
-                />
 
                 <TeacherPedagogyGuide />
               </div>
@@ -316,10 +375,12 @@ export default function TeacherDashboard({
           <section className="product-tile-parchment">
             <div className="tile-container">
               <div className="subsection-header">
-                <span className="hero-eyebrow">🏫 ADMINISTRACIÓN DE CURSOS</span>
-                <h2 className="display-lg">Cursos y matrícula ({group})</h2>
+                <span className="hero-eyebrow">🏫 ADMINISTRACIÓN DE MIS CURSOS</span>
+                <h2 className="display-lg">
+                  {hasCourses ? `Mis cursos y matrícula (${group})` : 'Crea tu primer curso'}
+                </h2>
                 <p className="body-copy">
-                  Crea nuevos cursos escolares y vincula estudiantes registrados con actualización inmediata.
+                  Crea tus propios cursos escolares y matricula estudiantes únicamente en los cursos que tú administras.
                 </p>
               </div>
               <div className="teacher-courses-management-grid">
@@ -328,15 +389,37 @@ export default function TeacherDashboard({
                   onCreateCourse={onCreateCourse}
                   onCourseCreated={setGroup}
                 />
-                <StudentDirectoryCard
-                  group={group}
-                  allStudents={allStudents}
-                  enrolledDbStudents={enrolledDbStudents}
-                  enrolledIdsInCurrentGroup={enrolledIdsInCurrentGroup}
-                  enrollmentsByGroup={enrollmentsByGroup}
-                  onToggleEnrollment={onToggleEnrollment}
-                  onBulkEnrollAll={onBulkEnrollAll}
-                />
+                {hasCourses ? (
+                  <StudentDirectoryCard
+                    group={group}
+                    teacherCourseCodes={ownedCourseCodes}
+                    allStudents={allStudents}
+                    enrolledDbStudents={enrolledDbStudents}
+                    enrolledIdsInCurrentGroup={enrolledIdsInCurrentGroup}
+                    enrollmentsByGroup={enrollmentsByGroup}
+                    onToggleEnrollment={onToggleEnrollment}
+                    onBulkEnrollAll={onBulkEnrollAll}
+                  />
+                ) : (
+                  <section className="store-utility-card db-students-enrollment-card" role="status">
+                    <div className="card-header-row">
+                      <div>
+                        <h3>Directorio de estudiantes</h3>
+                        <p>
+                          Primero crea un curso en el panel de la izquierda. Solo podrás inscribir o retirar estudiantes dentro de los cursos creados por ti.
+                        </p>
+                      </div>
+                      <UsersThree size={24} weight="duotone" />
+                    </div>
+                    <div className="empty-state-card">
+                      <GraduationCap size={28} weight="duotone" />
+                      <h3>Sin curso seleccionado todavía</h3>
+                      <p>
+                        Al crear tu curso, podrás elegir y gestionar inmediatamente la lista de estudiantes matriculados en él.
+                      </p>
+                    </div>
+                  </section>
+                )}
               </div>
             </div>
           </section>
@@ -347,59 +430,69 @@ export default function TeacherDashboard({
             <div className="tile-container">
               <div className="subsection-header">
                 <span className="hero-eyebrow">📝 GESTIÓN DE RETOS Y ENTREGAS</span>
-                <h2 className="display-lg">Actividades para {group}</h2>
+                <h2 className="display-lg">
+                  {hasCourses ? `Actividades para ${group}` : 'Actividades de tus cursos'}
+                </h2>
                 <p className="body-copy">
-                  Publica nuevos retos de bloques o código escrito, edita consignas y califica entregas del curso.
+                  Publica nuevos retos de bloques o código escrito, edita consignas y califica entregas de tus cursos.
                 </p>
               </div>
-              <div className="teacher-workflow-grid" id="create-exercise">
-                <CreateAssignmentPanel
-                  group={group}
-                  courses={courseList}
-                  onCreate={onCreate}
-                  draftExercise={draftExercise}
-                  remoteExpansion={remoteExpansion}
-                  onRequestVariation={handleRequestVariation}
-                  variationLoading={teacherAi.variationLoading}
-                />
-                <AssignmentResultsPanel
-                  submissions={groupSubmissions}
-                  assignments={groupAssignments}
-                  onUpdateAssignment={onUpdateAssignment}
-                  onDeleteAssignment={onDeleteAssignment}
-                  onGradeSubmission={onGradeSubmission}
-                  onRequestVariation={handleRequestVariation}
-                  variationLoadingId={
-                    teacherAi.variationLoading ? teacherAi.variationSourceId : ''
-                  }
-                />
-              </div>
+              {hasCourses ? (
+                <>
+                  <div className="teacher-workflow-grid" id="create-exercise">
+                    <CreateAssignmentPanel
+                      group={group}
+                      courses={courseList}
+                      onCreate={onCreate}
+                      draftExercise={draftExercise}
+                      remoteExpansion={remoteExpansion}
+                      onRequestVariation={handleRequestVariation}
+                      variationLoading={teacherAi.variationLoading}
+                    />
+                    <AssignmentResultsPanel
+                      submissions={groupSubmissions}
+                      assignments={groupAssignments}
+                      onUpdateAssignment={onUpdateAssignment}
+                      onDeleteAssignment={onDeleteAssignment}
+                      onGradeSubmission={onGradeSubmission}
+                      onRequestVariation={handleRequestVariation}
+                      variationLoadingId={
+                        teacherAi.variationLoading ? teacherAi.variationSourceId : ''
+                      }
+                    />
+                  </div>
 
-              <ExerciseVariationPreview
-                group={group}
-                variation={teacherAi.variation}
-                loading={teacherAi.variationLoading}
-                onPublishNow={onCreate}
-                onLoadIntoEditor={(generated) => {
-                  setDraftExercise({
-                    missionId: generated.missionId,
-                    skill: generated.skill,
-                    title: generated.title,
-                    instructions: generated.instructions,
-                    updatedAt: Date.now(),
-                  });
-                  teacherAi.clearVariation();
-                }}
-                onRegenerate={
-                  variationTargetExercise
-                    ? () =>
-                        teacherAi.requestExerciseVariation(variationTargetExercise, {
-                          nextSeed: true,
-                        })
-                    : null
-                }
-                onClose={teacherAi.clearVariation}
-              />
+                  <ExerciseVariationPreview
+                    group={group}
+                    variation={teacherAi.variation}
+                    loading={teacherAi.variationLoading}
+                    onPublishNow={onCreate}
+                    onLoadIntoEditor={(generated) => {
+                      setDraftExercise({
+                        missionId: generated.missionId,
+                        skill: generated.skill,
+                        title: generated.title,
+                        instructions: generated.instructions,
+                        updatedAt: Date.now(),
+                      });
+                      teacherAi.clearVariation();
+                    }}
+                    onRegenerate={
+                      variationTargetExercise
+                        ? () =>
+                            teacherAi.requestExerciseVariation(variationTargetExercise, {
+                              nextSeed: true,
+                            })
+                        : null
+                    }
+                    onClose={teacherAi.clearVariation}
+                  />
+                </>
+              ) : (
+                renderNoCourseNotice(
+                  'Necesitas crear al menos un curso propio antes de publicar o revisar actividades.',
+                )
+              )}
             </div>
           </section>
         )}
@@ -407,59 +500,74 @@ export default function TeacherDashboard({
         {currentTab === 'analytics' && (
           <section className="product-tile-dark">
             <div className="tile-container">
-              <div className="roster-header-bar">
-                <div>
-                  <span className="hero-eyebrow">📊 ANALÍTICA PEDAGÓGICA E IA</span>
-                  <h2 className="display-lg">Diagnóstico del curso {group}</h2>
-                  <p className="lead-subcopy">
-                    Radar grupal, alertas tempranas de bloqueo, diagnóstico especializado de PIPO y reportes clave del curso.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="button-primary"
-                  onClick={() => reloadInsights(teacherFocus)}
-                  disabled={aiStatus === 'loading'}
-                >
-                  <Sparkle size={16} weight="fill" />
-                  <span>{aiStatus === 'loading' ? 'PIPO analizando el curso...' : 'Generar diagnóstico con PIPO'}</span>
-                </button>
-              </div>
+              {hasCourses ? (
+                <>
+                  <div className="roster-header-bar">
+                    <div>
+                      <span className="hero-eyebrow">📊 ANALÍTICA PEDAGÓGICA E IA</span>
+                      <h2 className="display-lg">Diagnóstico del curso {group}</h2>
+                      <p className="lead-subcopy">
+                        Radar grupal, alertas tempranas de bloqueo, diagnóstico especializado de PIPO y reportes clave del curso.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="button-primary"
+                      onClick={() => reloadInsights(teacherFocus)}
+                      disabled={aiStatus === 'loading'}
+                    >
+                      <Sparkle size={16} weight="fill" />
+                      <span>
+                        {aiStatus === 'loading'
+                          ? 'PIPO analizando el curso...'
+                          : 'Generar diagnóstico con PIPO'}
+                      </span>
+                    </button>
+                  </div>
 
-              <div className="ai-teacher-analytics-stack">
-                <GroupWeaknessRadarCard
-                  group={group}
-                  radar={teacherAi.radar}
-                  loading={teacherAi.radarLoading}
-                  onRefresh={teacherAi.reloadRadar}
-                />
+                  <div className="ai-teacher-analytics-stack">
+                    <GroupWeaknessRadarCard
+                      group={group}
+                      radar={teacherAi.radar}
+                      loading={teacherAi.radarLoading}
+                      onRefresh={teacherAi.reloadRadar}
+                    />
 
-                <StudentBlockageAlertsCard
-                  group={group}
-                  alerts={teacherAi.alerts}
-                  dismissedCount={teacherAi.dismissedCount}
-                  loading={teacherAi.alertsLoading}
-                  onRefresh={teacherAi.reloadAlerts}
-                  onDismiss={teacherAi.dismissAlert}
-                  onRestoreDismissed={teacherAi.restoreDismissedAlerts}
-                  onAssignSupport={handleAssignBlockageSupport}
-                />
-              </div>
+                    <StudentBlockageAlertsCard
+                      group={group}
+                      alerts={teacherAi.alerts}
+                      dismissedCount={teacherAi.dismissedCount}
+                      loading={teacherAi.alertsLoading}
+                      onRefresh={teacherAi.reloadAlerts}
+                      onDismiss={teacherAi.dismissAlert}
+                      onRestoreDismissed={teacherAi.restoreDismissedAlerts}
+                      onAssignSupport={handleAssignBlockageSupport}
+                    />
+                  </div>
 
-              <TeacherAiInsightsPanel
-                group={group}
-                teacherFocus={teacherFocus}
-                onTeacherFocusChange={setTeacherFocus}
-                onRequestFocus={(focus) => { setTeacherFocus(focus); reloadInsights(focus); }}
-                aiInsights={aiInsights}
-                aiStatus={aiStatus}
-                groupAssignments={groupAssignments}
-                assignedProposalIds={assignedProposalIds}
-                onAssignProposal={handleAssignProposal}
-                onCustomizeProposal={handleCustomizeProposal}
-              />
+                  <TeacherAiInsightsPanel
+                    group={group}
+                    teacherFocus={teacherFocus}
+                    onTeacherFocusChange={setTeacherFocus}
+                    onRequestFocus={(focus) => {
+                      setTeacherFocus(focus);
+                      reloadInsights(focus);
+                    }}
+                    aiInsights={aiInsights}
+                    aiStatus={aiStatus}
+                    groupAssignments={groupAssignments}
+                    assignedProposalIds={assignedProposalIds}
+                    onAssignProposal={handleAssignProposal}
+                    onCustomizeProposal={handleCustomizeProposal}
+                  />
 
-              <SqlAnalyticalReportsPanel group={group} />
+                  <SqlAnalyticalReportsPanel group={group} />
+                </>
+              ) : (
+                renderNoCourseNotice(
+                  'Crea tu primer curso e inscribe estudiantes para activar el Radar de Falencias, Alertas de Bloqueo y reportes de desempeño.',
+                )
+              )}
             </div>
           </section>
         )}
