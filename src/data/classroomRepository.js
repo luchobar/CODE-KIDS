@@ -18,6 +18,7 @@ import {
   writeClassroomCache,
 } from './storageStore.js';
 import { supabase } from './supabaseClient.js';
+import { deepRepairMojibake } from './textEncoding.js';
 
 function getLocalRegisteredStudents() {
   const rawAccounts = getLocalRegisteredAccounts();
@@ -318,19 +319,23 @@ export async function loadTeacherClassroomData() {
     });
   });
 
+  const cleanCourses = deepRepairMojibake(dbCourses);
+  const cleanAssignments = deepRepairMojibake(dbAssignments);
+  const cleanSubmissions = deepRepairMojibake(dbSubmissions);
+
   writeClassroomCache({
-    courses: dbCourses,
+    courses: cleanCourses,
     enrollmentsByGroup,
-    assignments: dbAssignments,
-    submissions: dbSubmissions,
+    assignments: cleanAssignments,
+    submissions: cleanSubmissions,
   });
 
   return {
-    courses: dbCourses,
+    courses: cleanCourses,
     students: enrichedStudents,
     enrollmentsByGroup,
-    assignments: dbAssignments,
-    submissions: dbSubmissions,
+    assignments: cleanAssignments,
+    submissions: cleanSubmissions,
   };
 }
 

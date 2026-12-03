@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient.js';
+import { deepRepairMojibake } from './textEncoding.js';
 
 const EXPANSION_SLUGS = ['laboratorio-python', 'ciudadela-html', 'neo-tokio-javascript'];
 
@@ -34,7 +35,7 @@ export async function loadExpansionFromSupabase() {
       return null;
     }
 
-    return {
+    return deepRepairMojibake({
       mundos,
       misiones: misiones
         .filter((m) => m.codigo_inicial && m.slug)
@@ -42,7 +43,7 @@ export async function loadExpansionFromSupabase() {
           ...m,
           mundo_slug: idToSlug[m.mundo_id] || '',
         })),
-    };
+    });
   } catch {
     return null;
   }
@@ -57,9 +58,11 @@ export async function inyectarPaqueteExpansion(expansionPayload) {
     throw new Error('Supabase no está configurado en las variables de entorno.');
   }
 
+  const cleanPayload = deepRepairMojibake(expansionPayload);
+
   const { data: mundosDB, error: errMundos } = await supabase
     .from('mundos')
-    .upsert(expansionPayload.mundos, { onConflict: 'slug' })
+    .upsert(cleanPayload.mundos, { onConflict: 'slug' })
     .select('id, slug');
 
   if (errMundos) {
@@ -68,7 +71,7 @@ export async function inyectarPaqueteExpansion(expansionPayload) {
 
   const mapaSlugAId = Object.fromEntries((mundosDB || []).map((mundo) => [mundo.slug, mundo.id]));
 
-  const misionesConFk = expansionPayload.misiones.map(({ mundo_slug, ...mision }) => {
+  const misionesConFk = cleanPayload.misiones.map(({ mundo_slug, ...mision }) => {
     const mundo_id = mapaSlugAId[mundo_slug];
     if (!mundo_id) {
       throw new Error(`No se encontró el mundo con slug "${mundo_slug}"`);

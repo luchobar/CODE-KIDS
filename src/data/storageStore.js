@@ -4,6 +4,7 @@ import {
   DEFAULT_DIAGNOSTIC_SCORES,
   DEFAULT_ENROLLMENTS,
 } from './seedData.js';
+import { deepRepairMojibake } from './textEncoding.js';
 
 export const STORAGE_KEY = 'codekids-demo-state';
 export const USER_PROFILES_STORAGE_KEY = 'codekids-user-profiles-v1';
@@ -144,8 +145,8 @@ export function readAppState() {
     user: activeUser,
     ...userProfile,
     soundEnabled: Boolean(saved?.soundEnabled),
-    assignments: Array.isArray(saved?.assignments) ? saved.assignments : [],
-    submissions: Array.isArray(saved?.submissions) ? saved.submissions : [],
+    assignments: Array.isArray(saved?.assignments) ? deepRepairMojibake(saved.assignments) : [],
+    submissions: Array.isArray(saved?.submissions) ? deepRepairMojibake(saved.submissions) : [],
   };
 }
 
@@ -199,13 +200,13 @@ export function saveLocalRegisteredAccount(email, accountData) {
 export function readClassroomCache() {
   const raw = readJsonStorage(CLASSROOM_CACHE_KEY, {});
   return {
-    courses: Array.isArray(raw?.courses) && raw.courses.length ? raw.courses : DEFAULT_COURSES,
+    courses: Array.isArray(raw?.courses) && raw.courses.length ? deepRepairMojibake(raw.courses) : DEFAULT_COURSES,
     enrollmentsByGroup:
       raw?.enrollmentsByGroup && typeof raw.enrollmentsByGroup === 'object'
         ? { ...DEFAULT_ENROLLMENTS, ...raw.enrollmentsByGroup }
         : { ...DEFAULT_ENROLLMENTS },
-    assignments: Array.isArray(raw?.assignments) ? raw.assignments : [],
-    submissions: Array.isArray(raw?.submissions) ? raw.submissions : [],
+    assignments: Array.isArray(raw?.assignments) ? deepRepairMojibake(raw.assignments) : [],
+    submissions: Array.isArray(raw?.submissions) ? deepRepairMojibake(raw.submissions) : [],
   };
 }
 

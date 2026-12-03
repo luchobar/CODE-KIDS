@@ -5,6 +5,7 @@ import {
   filterCoursesForTeacher,
 } from '../classroomStats.js';
 import { DEFAULT_COURSES } from '../seedData.js';
+import { repairMojibake } from '../textEncoding.js';
 
 describe('Aislamiento de cursos por docente (Modelo Colegio)', () => {
   const profeAlex = { id: 4, email: 'alex.profe@codekids.edu.co', role: 'teacher' };
@@ -58,5 +59,14 @@ describe('Aislamiento de cursos por docente (Modelo Colegio)', () => {
     assert.equal(courseBelongsToTeacher(legacyCourse, profeAlex), true);
     assert.equal(courseBelongsToTeacher(legacyCourse, profeMaria), false);
     assert.equal(courseBelongsToTeacher(legacyCourse, profeCarlos), false);
+  });
+
+  it('repairMojibake restaura textos UTF-8 corruptos (CP437/Latin1) sin alterar texto sano', () => {
+    const corrupted =
+      '≡ƒôí Misi├│n: Limpiar la Matriz de Frecuencias. Crea una lista vac├¡a, recorre cada n├║mero y valida cada se├▒al v├ílida.';
+    const expected =
+      '📡 Misión: Limpiar la Matriz de Frecuencias. Crea una lista vacía, recorre cada número y valida cada señal válida.';
+    assert.equal(repairMojibake(corrupted), expected);
+    assert.equal(repairMojibake(expected), expected);
   });
 });

@@ -1,3 +1,5 @@
+import { repairMojibake } from '../../data/textEncoding.js';
+
 function renderInlineMarkdown(text) {
   const parts = String(text || '').split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g);
   return parts.map((part, idx) => {
@@ -23,7 +25,8 @@ function renderInlineMarkdown(text) {
  * @param {{ markdown: string }} props
  */
 export function FormattedInstructions({ markdown }) {
-  const lines = String(markdown || '').replace(/\r\n/g, '\n').split('\n');
+  const cleanMarkdown = repairMojibake(String(markdown || ''));
+  const lines = cleanMarkdown.replace(/\r\n/g, '\n').split('\n');
   const blocks = [];
   let listItems = [];
   let listOrdered = false;
