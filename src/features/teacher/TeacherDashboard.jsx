@@ -561,7 +561,11 @@ export default function TeacherDashboard({
                     onCustomizeProposal={handleCustomizeProposal}
                   />
 
-                  <SqlAnalyticalReportsPanel group={group} />
+                  <SqlAnalyticalReportsPanel
+                    group={group}
+                    students={enrolledDbStudents}
+                    submissions={groupSubmissions}
+                  />
                 </>
               ) : (
                 renderNoCourseNotice(

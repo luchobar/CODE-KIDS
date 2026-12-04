@@ -151,6 +151,101 @@ export async function getClassroomRanking({ aulaId, codigoGrupo = '5° A' } = {}
     return { ok: true, operation: 'SELECT', source: 'postgresql', ranking: pgRows };
   }
 
+  if (supabaseClient) {
+    try {
+      const cleanCode = String(codigoGrupo || '').trim();
+      let targetAula = null;
+
+      if (cleanCode) {
+        const { data: byCode } = await supabaseClient
+          .from('aulas')
+          .select('id, codigo_grupo')
+          .eq('codigo_grupo', cleanCode)
+          .maybeSingle();
+        if (byCode?.id) targetAula = byCode;
+      }
+
+      if (!targetAula && aulaId && Number.isFinite(Number(aulaId))) {
+        const { data: byId } = await supabaseClient
+          .from('aulas')
+          .select('id, codigo_grupo')
+          .eq('id', Number(aulaId))
+          .maybeSingle();
+        if (byId?.id) targetAula = byId;
+      }
+
+      if (targetAula?.id) {
+        const { data: matriculas } = await supabaseClient
+          .from('matriculas_aula')
+          .select('estudiante_id')
+          .eq('aula_id', Number(targetAula.id));
+
+        const studentIds = Array.from(
+          new Set((matriculas || []).map((m) => Number(m.estudiante_id)).filter(Boolean)),
+        );
+
+        if (studentIds.length === 0) {
+          return { ok: true, operation: 'SELECT', source: 'supabase', ranking: [] };
+        }
+
+        const [{ data: usuarios }, { data: perfiles }, { data: progreso }] = await Promise.all([
+          supabaseClient
+            .from('usuarios')
+            .select('id, nombre, correo, activo')
+            .in('id', studentIds),
+          supabaseClient
+            .from('perfiles_gamificacion')
+            .select('usuario_id, puntos_xp, nivel_actual, saldo_monedas, dias_racha, avatar_activo_id')
+            .in('usuario_id', studentIds),
+          supabaseClient
+            .from('progreso_misiones_usuario')
+            .select('usuario_id, estado')
+            .in('usuario_id', studentIds),
+        ]);
+
+        const perfilByUser = new Map((perfiles || []).map((p) => [Number(p.usuario_id), p]));
+        const completedByUser = new Map();
+        (progreso || []).forEach((row) => {
+          if (row.estado === 'completada') {
+            const uid = Number(row.usuario_id);
+            completedByUser.set(uid, (completedByUser.get(uid) || 0) + 1);
+          }
+        });
+
+        const supaRanking = (usuarios || [])
+          .filter((u) => u.activo !== false)
+          .map((u) => {
+            const uid = Number(u.id);
+            const pg = perfilByUser.get(uid);
+            const xp = Number(pg?.puntos_xp ?? 0);
+            return {
+              estudiante_id: uid,
+              nombre: u.nombre,
+              correo: u.correo,
+              codigo_grupo: targetAula.codigo_grupo || cleanCode,
+              puntos_xp: xp,
+              nivel_actual: Number(pg?.nivel_actual ?? Math.floor(xp / 100) + 1),
+              saldo_monedas: Number(pg?.saldo_monedas ?? 0),
+              dias_racha: Number(pg?.dias_racha ?? 1),
+              avatar_activo_id: pg?.avatar_activo_id || 'dragon',
+              misiones_completadas: completedByUser.get(uid) || 0,
+            };
+          })
+          .sort(
+            (a, b) =>
+              b.puntos_xp - a.puntos_xp ||
+              b.misiones_completadas - a.misiones_completadas ||
+              String(a.nombre || '').localeCompare(String(b.nombre || '')),
+          )
+          .map((item, idx) => ({ posicion: idx + 1, ...item }));
+
+        return { ok: true, operation: 'SELECT', source: 'supabase', ranking: supaRanking };
+      }
+    } catch {
+      /* continúa al almacén relacional */
+    }
+  }
+
   const enrolledIds = new Set(
     store.matriculas_aula
       .filter((m) => Number(m.aula_id) === resolvedAulaId)

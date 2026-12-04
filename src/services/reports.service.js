@@ -302,27 +302,50 @@ export async function getAtRiskStudentsReport({ aulaCodigo = null, threshold = 3
 /**
  * 2. Informe de Desafíos con Mayor Tasa de Reintentos
  * Usa COUNT(), AVG(cantidad_intentos) e INNER JOIN entre misiones y progreso_misiones_usuario
- * ordenado descendentemente.
+ * ordenado descendentemente. Si recibe `aulaCodigo`, filtra por los estudiantes matriculados en ese curso.
  */
-export async function getHighRetryMissionsReport() {
-  const pgRows = await executePostgresQuery(ANALYTICAL_SQL_QUERIES.HIGH_RETRY_MISSIONS);
-  if (pgRows) {
-    return {
-      ok: true,
-      source: 'postgresql',
-      sql: ANALYTICAL_SQL_QUERIES.HIGH_RETRY_MISSIONS.trim(),
-      rows: pgRows,
-    };
+export async function getHighRetryMissionsReport({ aulaCodigo = null } = {}) {
+  const cleanAula = aulaCodigo ? String(aulaCodigo).trim() : null;
+
+  if (!cleanAula) {
+    const pgRows = await executePostgresQuery(ANALYTICAL_SQL_QUERIES.HIGH_RETRY_MISSIONS);
+    if (pgRows) {
+      return {
+        ok: true,
+        source: 'postgresql',
+        sql: ANALYTICAL_SQL_QUERIES.HIGH_RETRY_MISSIONS.trim(),
+        rows: pgRows,
+      };
+    }
   }
 
   const ds = await loadRelationalDatasetForReports();
   const mundosById = new Map(ds.mundos.map((w) => [String(w.id), w]));
   const misionesById = new Map(ds.misiones.map((m) => [String(m.id), m]));
 
-  // INNER JOIN entre misiones, mundos y progreso_misiones_usuario
+  let enrolledUserIds = null;
+  let targetAulaId = null;
+  if (cleanAula) {
+    const targetAula = ds.aulas.find(
+      (a) =>
+        String(a.codigo_grupo || a.codigo_acceso || '').trim().toLowerCase() ===
+        cleanAula.toLowerCase(),
+    );
+    targetAulaId = targetAula ? Number(targetAula.id) : null;
+    enrolledUserIds = new Set(
+      targetAulaId !== null
+        ? ds.matriculas_aula
+            .filter((m) => Number(m.aula_id) === targetAulaId)
+            .map((m) => Number(m.estudiante_id))
+        : [],
+    );
+  }
+
+  // INNER JOIN entre misiones, mundos y progreso_misiones_usuario (filtrado por curso si aplica)
   const groupedByMission = new Map();
 
   for (const pmu of ds.progreso_misiones_usuario) {
+    if (enrolledUserIds && !enrolledUserIds.has(Number(pmu.usuario_id))) continue;
     const intentos = Number(pmu.cantidad_intentos || 0);
     if (intentos <= 0) continue;
 
@@ -345,6 +368,38 @@ export async function getHighRetryMissionsReport() {
       current.completedCount += 1;
     }
     groupedByMission.set(mision.id, current);
+  }
+
+  // También integra entregas de retos escolares del aula cuando hay filtro de curso
+  if (cleanAula && targetAulaId !== null) {
+    const aulaRetos = new Map(
+      ds.retos_aula
+        .filter((r) => Number(r.aula_id) === targetAulaId)
+        .map((r) => [Number(r.id), r]),
+    );
+    for (const entrega of ds.entregas_retos) {
+      const reto = aulaRetos.get(Number(entrega.reto_id));
+      if (!reto) continue;
+      const intentos = Math.max(1, Number(entrega.cantidad_intentos || 1));
+      const key = `reto-${reto.id}`;
+      const current = groupedByMission.get(key) || {
+        mision: {
+          id: key,
+          titulo_ejercicio: reto.titulo || `Reto #${reto.id}`,
+          nombre_corto: reto.titulo || `Reto #${reto.id}`,
+          nivel_dificultad: 'Reto de aula',
+        },
+        mundo: {
+          titulo: `Curso ${cleanAula}`,
+          tematica_habilidad: reto.tematica_habilidad || 'Secuencias',
+        },
+        attemptsList: [],
+        completedCount: 0,
+      };
+      current.attemptsList.push(intentos);
+      if (entrega.logrado) current.completedCount += 1;
+      groupedByMission.set(key, current);
+    }
   }
 
   const rows = Array.from(groupedByMission.values())
@@ -391,28 +446,32 @@ export async function getHighRetryMissionsReport() {
  * Usa SUM(saldo_monedas) y COUNT(inventario_avatares_usuario.avatar_id) con LEFT JOIN
  * para medir el uso de la tienda y la masa monetaria.
  */
-export async function getGamifiedEconomyReport() {
-  const pgRows = await executePostgresQuery(ANALYTICAL_SQL_QUERIES.GAMIFIED_ECONOMY);
-  if (pgRows) {
-    const totalCoins = pgRows.reduce((acc, r) => acc + Number(r.saldo_monedas_actual || 0), 0);
-    const totalSpent = pgRows.reduce((acc, r) => acc + Number(r.monedas_invertidas_en_tienda || 0), 0);
-    const totalUnlocks = pgRows.reduce((acc, r) => acc + Number(r.total_avatares_desbloqueados || 0), 0);
-    const totalXp = pgRows.reduce((acc, r) => acc + Number(r.puntos_xp || 0), 0);
+export async function getGamifiedEconomyReport({ aulaCodigo = null } = {}) {
+  const cleanAula = aulaCodigo ? String(aulaCodigo).trim() : null;
 
-    return {
-      ok: true,
-      source: 'postgresql',
-      sql: ANALYTICAL_SQL_QUERIES.GAMIFIED_ECONOMY.trim(),
-      summary: {
-        total_estudiantes_activos: pgRows.length,
-        masa_monetaria_en_circulacion: totalCoins,
-        monedas_gastadas_en_tienda: totalSpent,
-        promedio_monedas_por_estudiante: pgRows.length ? Number((totalCoins / pgRows.length).toFixed(2)) : 0,
-        xp_total_ecosistema: totalXp,
-        total_desbloqueos_tienda: totalUnlocks,
-      },
-      rows: pgRows,
-    };
+  if (!cleanAula) {
+    const pgRows = await executePostgresQuery(ANALYTICAL_SQL_QUERIES.GAMIFIED_ECONOMY);
+    if (pgRows) {
+      const totalCoins = pgRows.reduce((acc, r) => acc + Number(r.saldo_monedas_actual || 0), 0);
+      const totalSpent = pgRows.reduce((acc, r) => acc + Number(r.monedas_invertidas_en_tienda || 0), 0);
+      const totalUnlocks = pgRows.reduce((acc, r) => acc + Number(r.total_avatares_desbloqueados || 0), 0);
+      const totalXp = pgRows.reduce((acc, r) => acc + Number(r.puntos_xp || 0), 0);
+
+      return {
+        ok: true,
+        source: 'postgresql',
+        sql: ANALYTICAL_SQL_QUERIES.GAMIFIED_ECONOMY.trim(),
+        summary: {
+          total_estudiantes_activos: pgRows.length,
+          masa_monetaria_en_circulacion: totalCoins,
+          monedas_gastadas_en_tienda: totalSpent,
+          promedio_monedas_por_estudiante: pgRows.length ? Number((totalCoins / pgRows.length).toFixed(2)) : 0,
+          xp_total_ecosistema: totalXp,
+          total_desbloqueos_tienda: totalUnlocks,
+        },
+        rows: pgRows,
+      };
+    }
   }
 
   const ds = await loadRelationalDatasetForReports();
@@ -423,8 +482,26 @@ export async function getGamifiedEconomyReport() {
     ds.catalogo_avatares.map((a) => [String(a.id), Number(a.costo_monedas || 0)]),
   );
 
+  let enrolledUserIds = null;
+  if (cleanAula) {
+    const targetAula = ds.aulas.find(
+      (a) =>
+        String(a.codigo_grupo || a.codigo_acceso || '').trim().toLowerCase() ===
+        cleanAula.toLowerCase(),
+    );
+    enrolledUserIds = new Set(
+      targetAula
+        ? ds.matriculas_aula
+            .filter((m) => Number(m.aula_id) === Number(targetAula.id))
+            .map((m) => Number(m.estudiante_id))
+        : [],
+    );
+  }
+
   const students = ds.usuarios.filter(
-    (u) => u.rol === 'estudiante' || u.rol === 'student',
+    (u) =>
+      (u.rol === 'estudiante' || u.rol === 'student') &&
+      (!enrolledUserIds || enrolledUserIds.has(Number(u.id))),
   );
 
   // LEFT JOIN usuarios -> perfiles_gamificacion -> inventario_avatares_usuario -> catalogo_avatares
@@ -496,8 +573,8 @@ export async function getGamifiedEconomyReport() {
 export async function getAllAnalyticalReports({ aulaCodigo = null, threshold = 3.0 } = {}) {
   const [atRisk, highRetry, economy] = await Promise.all([
     getAtRiskStudentsReport({ aulaCodigo, threshold }),
-    getHighRetryMissionsReport(),
-    getGamifiedEconomyReport(),
+    getHighRetryMissionsReport({ aulaCodigo }),
+    getGamifiedEconomyReport({ aulaCodigo }),
   ]);
 
   return {

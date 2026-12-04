@@ -66,9 +66,10 @@ export function createApiRouter() {
   });
 
   // 2. Informe de Desafíos con Mayor Tasa de Reintentos — COUNT(), AVG(cantidad_intentos), INNER JOIN
-  router.get('/reports/high-retry-missions', async (_req, res) => {
+  router.get('/reports/high-retry-missions', async (req, res) => {
     try {
-      const report = await getHighRetryMissionsReport();
+      const aulaCodigo = req.query.group || req.query.aula || null;
+      const report = await getHighRetryMissionsReport({ aulaCodigo });
       return res.status(200).json(report);
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
@@ -76,9 +77,10 @@ export function createApiRouter() {
   });
 
   // 3. Informe de Economía Gamificada (Administrador) — SUM(saldo_monedas), COUNT(avatar_id), LEFT JOIN
-  router.get('/reports/gamified-economy', async (_req, res) => {
+  router.get('/reports/gamified-economy', async (req, res) => {
     try {
-      const report = await getGamifiedEconomyReport();
+      const aulaCodigo = req.query.group || req.query.aula || null;
+      const report = await getGamifiedEconomyReport({ aulaCodigo });
       return res.status(200).json(report);
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
